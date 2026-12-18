@@ -1,6 +1,6 @@
 # Multi-stage Dockerfile for Incident Intelligence AI
 # Stage 1: Install locked dependencies using Bun (matches repository bun.lock)
-FROM oven/bun:1.2-alpine AS deps
+FROM oven/bun:1.4-alpine AS deps
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
@@ -9,7 +9,7 @@ RUN bun install --frozen-lockfile
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY package.json tsconfig.json vite.config.ts index.html ./
+COPY package.json tsconfig.json vite.config.ts index.html firebase-applet-config.json ./
 COPY public ./public
 COPY src ./src
 RUN npm run build
