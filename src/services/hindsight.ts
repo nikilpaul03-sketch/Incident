@@ -30,7 +30,8 @@ export function getHindsightCircuitState() {
 
 /**
  * Provision a demo bank in Hindsight Cloud if it doesn't exist.
- * Uses the actual supported Hindsight Cloud bank creation operation.
+ * Uses the official Hindsight Cloud API: GET /stats to check existence,
+ * PUT /banks/{bank_id} to create (idempotent, no POST endpoint).
  * Returns the bank identifier on success, throws on failure.
  */
 export async function ensureDemoBankProvisioned(
@@ -59,8 +60,8 @@ export async function ensureDemoBankProvisioned(
     return demoBankId;
   }
 
-  // When Hindsight Cloud is configured, we should also check if the production bank exists
-  // and ensure the demo bank is provisioned with the correct API
+  // When Hindsight Cloud is configured, verify the production bank exists
+  // before attempting demo bank provisioning
   try {
     const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
 
@@ -104,13 +105,13 @@ export async function ensureDemoBankProvisioned(
       throw new Error(`Failed to check demo bank existence: HTTP ${demoStatsResp.status}: ${errBody.slice(0, 160)}`);
     }
 
-    // Demo bank doesn't exist - provision it
+    // Demo bank doesn't exist - provision it using PUT (official bank creation)
     const createUrl = new URL(
-      `/v1/default/banks`,
+      `/v1/default/banks/${encodeURIComponent(demoBankId)}`,
       base,
     );
     const createResp = await fetch(createUrl.toString(), {
-      method: 'POST',
+      method: 'PUT',
       headers: {
         ...hindsightHeaders(),
         'Content-Type': 'application/json',
