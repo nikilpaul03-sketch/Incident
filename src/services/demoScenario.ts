@@ -477,4 +477,5 @@ export async function executeDemoInteractionStep(params: {
     reflection: reflectionOutput,
     state: await getDemoSandboxState(organizationId),
   };
+});
 }

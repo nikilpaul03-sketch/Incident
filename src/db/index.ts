@@ -8,12 +8,13 @@ declare global {
 
 // Defaults for local Windows development (Cloud SQL Auth Proxy connects to localhost:5432)
 const defaultSqlHost = process.env['SQL_HOST'] || '127.0.0.1';
-const defaultSqlPort = process.env['SQL_PORT'] || 5432;
+const defaultSqlPort = Number(process.env['SQL_PORT']) || 5432;
 const defaultSqlUser = process.env['SQL_USER'] || 'postgres';
 const defaultSqlDatabase = process.env['SQL_DB_NAME'] || 'incident_intelligence';
 
 // Pool configuration with bounded concurrency
-const POOL_MAX = Number(process.env['SQL_POOL_MAX'] || 20);
+// Production defaults based on managed Cloud SQL limits
+const POOL_MAX = Number(process.env['SQL_POOL_MAX'] || 15);  // Reduced from 20 to stay within Cloud SQL limits
 const POOL_IDLE_TIMEOUT_MS = 30_000;
 const POOL_CONNECTION_TIMEOUT_MS = 15_000;
 const POOL_QUERY_TIMEOUT_MS = 30_000;

@@ -59,6 +59,90 @@ export async function ensureDemoBankProvisioned(
     return demoBankId;
   }
 
+  // When Hindsight Cloud is configured, we should also check if the production bank exists
+  // and ensure the demo bank is provisioned with the correct API
+  try {
+    const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
+
+    // First check if the production bank exists
+    const prodStatsUrl = new URL(
+      `/v1/default/banks/${encodeURIComponent(bankId)}/stats`,
+      base,
+    );
+    const prodStatsResp = await fetch(prodStatsUrl.toString(), {
+      method: 'GET',
+      headers: hindsightHeaders(),
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (!prodStatsResp.ok) {
+      if (prodStatsResp.status === 404) {
+        throw new Error(`Production bank ${bankId} not found in Hindsight Cloud. Cannot create demo bank without valid production bank.`);
+      }
+      const errBody = await prodStatsResp.text();
+      throw new Error(`Failed to verify production bank: HTTP ${prodStatsResp.status}: ${(await prodStatsResp.text()).slice(0, 160)}`);
+    }
+
+    // Production bank exists, now check demo bank
+    const demoStatsUrl = new URL(
+      `/v1/default/banks/${encodeURIComponent(demoBankId)}/stats`,
+      base,
+    );
+    const demoStatsResp = await fetch(demoStatsUrl.toString(), {
+      method: 'GET',
+      headers: hindsightHeaders(),
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (demoStatsResp.ok) {
+      provisionedDemoBanks.set(demoBankId, { provisioned: true, attempted: true });
+      return demoBankId;
+    }
+
+    if (demoStatsResp.status !== 404) {
+      const errBody = await demoStatsResp.text();
+      throw new Error(`Failed to check demo bank existence: HTTP ${demoStatsResp.status}: ${errBody.slice(0, 160)}`);
+    }
+
+    // Demo bank doesn't exist - provision it
+    const createUrl = new URL(
+      `/v1/default/banks`,
+      base,
+    );
+    const createResp = await fetch(createUrl.toString(), {
+      method: 'POST',
+      headers: {
+        ...hindsightHeaders(),
+        'Content-Type': 'application/json',
+      },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        bank_id: demoBankId,
+        display_name: `Demo Bank for Organization ${organizationId}`,
+        vector_model: 'gemini-embedding-2',
+      }),
+    });
+
+    if (!createResp.ok) {
+      const errBody = await createResp.text();
+      provisionedDemoBanks.delete(demoBankId); // Allow retry
+      throw new Error(`Failed to provision demo bank: HTTP ${createResp.status}: ${errBody.slice(0, 160)}`);
+    }
+
+    const createData = (await createResp.json()) as Record<string, unknown>;
+    const createdBankId = typeof createData.bank_id === 'string' ? createData.bank_id : demoBankId;
+
+    if (createdBankId !== demoBankId) {
+      throw new Error(`Demo bank provisioned with unexpected ID: ${createdBankId} (expected ${demoBankId})`);
+    }
+
+    provisionedDemoBanks.set(demoBankId, { provisioned: true, attempted: true });
+    return demoBankId;
+  } catch (err) {
+    provisionedDemoBanks.delete(demoBankId); // Allow retry on next call
+    throw err;
+  }
+
   try {
     const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
 
