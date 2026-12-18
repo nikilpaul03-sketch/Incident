@@ -1,0 +1,42 @@
+name: CI Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.2"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies (frozen bun.lock)
+        run: bun install --frozen-lockfile
+      - name: TypeScript typecheck
+        run: npm run lint
+      - name: Core & security unit tests
+        run: npx tsx --test tests/core.test.ts tests/security.test.ts
+      - name: Production frontend build
+        run: npm run build
+      - name: Live integration tests (when credentials configured)
+        env:
+          SQL_HOST: ${{ secrets.SQL_HOST }}
+          SQL_USER: ${{ secrets.SQL_USER }}
+          SQL_PASSWORD: ${{ secrets.SQL_PASSWORD }}
+          SQL_DB_NAME: ${{ secrets.SQL_DB_NAME }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HINDSIGHT_BASE_URL: ${{ secrets.HINDSIGHT_BASE_URL }}
+          HINDSIGHT_API_KEY: ${{ secrets.HINDSIGHT_API_KEY }}
+        run: |
+          if [ -n "$SQL_HOST" ] && [ -n "$GEMINI_API_KEY" ]; then
+            npx tsx --test tests/integration.test.ts
+          else
+            echo "Skipping live integration tests: SQL_HOST or GEMINI_API_KEY secret not set."
+          fi

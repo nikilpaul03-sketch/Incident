@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "skills": {
+    "screenery": {
+      "source": "gorgekara/screenery-skill",
+      "sourceType": "github",
+      "skillPath": "skills/screenery/SKILL.md",
+      "computedHash": "a62bf7c3d56f3a605364e035d166f9046b59233db1994b6e993e299ba306fcc3"
+    }
+  }
+}

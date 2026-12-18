@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-main: #070B14;
+    --bg-secondary: #0A1020;
+    --bg-elevated: #101827;
+    --bg-panel: #111C2C;
+    --bg-panel-hover: #142033;
+
+    --text-primary: #F4F7FB;
+    --text-secondary: #9BAEC5;
+    --text-muted: #64748B;
+
+    --accent-cyan: #22D3EE;
+    --accent-teal: #2DD4BF;
+    --accent-blue: #3B82F6;
+
+    --status-critical: #F87171;
+    --status-warning: #FBBF24;
+    --status-resolved: #34D399;
+
+    --border-subtle: rgba(148, 163, 184, 0.12);
+    --border-accent: rgba(34, 211, 238, 0.24);
+
+    --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--bg-main);
+    color: var(--text-primary);
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono);
+  }
+
+  *:focus-visible {
+    outline: 2px solid rgba(34, 211, 238, 0.7);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Layered spatial command center surfaces (single-elevation depth) */
+.surface-panel {
+  background-color: #111C2C;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.surface-elevated {
+  background-color: #101827;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.surface-recessed {
+  background-color: #070B14;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.surface-interactive {
+  background-color: #111C2C;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  transition: background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.surface-interactive:hover {
+  background-color: #142033;
+  border-color: rgba(34, 211, 238, 0.28);
+}
+
+.bg-grid-subtle {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.hero-radial-backdrop {
+  background:
+    radial-gradient(circle at 72% 28%, rgba(34, 211, 238, 0.11), transparent 44%),
+    radial-gradient(circle at 18% 72%, rgba(59, 130, 246, 0.08), transparent 46%),
+    linear-gradient(180deg, #070B14 0%, #0A1020 55%, #070B14 100%);
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070B14;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+@keyframes flowDash {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-flow-dash {
+  animation: flowDash 3.6s linear infinite;
+}
+
+.animate-float-slow {
+  animation: floatSlow 7s ease-in-out infinite;
+}
+
+/* Form control polish */
+select,
+input,
+textarea {
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

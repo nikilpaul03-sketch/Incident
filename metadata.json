@@ -1,0 +1,6 @@
+{
+  "name": "Incident Intelligence AI",
+  "description": "Every Incident Teaches. Every Resolution Makes You Smarter. Autonomous incident response platform powered by persistent Hindsight memory.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,15 @@
+INCIDENT INTELLIGENCE AI — NEBULA TYPESCRIPT SOURCE UPLOAD
+
+Some upload interfaces reject .ts file extensions. These are plain-text copies of the original TypeScript source sections from the supplied Nebula GetLayers specification.
+
+FILES:
+- engine.ts.txt  -> save into project as src/lib/particle-field/engine.ts
+- worker.ts.txt  -> save into project as src/lib/particle-field/worker.ts
+
+IMPORTANT:
+1. The contents are the original source text, not a replacement implementation.
+2. Rename the files to remove only the trailing .txt extension after placing them in the project.
+3. Preserve the existing generators.js, which was already copied verbatim.
+4. Do not rewrite, format, simplify, or regenerate these source files.
+5. Check imports against the existing project. If a required import/type is missing, report it separately instead of silently changing shader or generator logic.
+6. Run TypeScript and production build checks after adding the files.
