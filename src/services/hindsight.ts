@@ -143,70 +143,6 @@ export async function ensureDemoBankProvisioned(
     provisionedDemoBanks.delete(demoBankId); // Allow retry on next call
     throw err;
   }
-
-  try {
-    const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
-
-    // Check if demo bank already exists
-    const statsUrl = new URL(
-      `/v1/default/banks/${encodeURIComponent(demoBankId)}/stats`,
-      base,
-    );
-    const statsResp = await fetch(statsUrl.toString(), {
-      method: 'GET',
-      headers: hindsightHeaders(),
-      signal: AbortSignal.timeout(5000),
-    });
-
-    if (statsResp.ok) {
-      // Bank exists
-      provisionedDemoBanks.set(demoBankId, { provisioned: true, attempted: true });
-      return demoBankId;
-    }
-
-    if (statsResp.status !== 404) {
-      const errBody = await statsResp.text();
-      throw new Error(`Failed to check demo bank existence: HTTP ${statsResp.status}: ${errBody.slice(0, 160)}`);
-    }
-
-    // Bank doesn't exist - provision it
-    const createUrl = new URL(
-      `/v1/default/banks`,
-      base,
-    );
-    const createResp = await fetch(createUrl.toString(), {
-      method: 'POST',
-      headers: {
-        ...hindsightHeaders(),
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(10000),
-      body: JSON.stringify({
-        bank_id: demoBankId,
-        display_name: `Demo Bank for Organization ${organizationId}`,
-        vector_model: 'gemini-embedding-2',
-      }),
-    });
-
-    if (!createResp.ok) {
-      const errBody = await createResp.text();
-      provisionedDemoBanks.delete(demoBankId); // Allow retry
-      throw new Error(`Failed to provision demo bank: HTTP ${createResp.status}: ${errBody.slice(0, 160)}`);
-    }
-
-    const createData = (await createResp.json()) as Record<string, unknown>;
-    const createdBankId = typeof createData.bank_id === 'string' ? createData.bank_id : demoBankId;
-
-    if (createdBankId !== demoBankId) {
-      throw new Error(`Demo bank provisioned with unexpected ID: ${createdBankId} (expected ${demoBankId})`);
-    }
-
-    provisionedDemoBanks.set(demoBankId, { provisioned: true, attempted: true });
-    return demoBankId;
-  } catch (err) {
-    provisionedDemoBanks.delete(demoBankId); // Allow retry on next call
-    throw err;
-  }
 }
 
 export type MemoryType = 'incident' | 'resolution' | 'pattern' | 'organizational';
@@ -437,6 +373,7 @@ export async function retainMemory(params: {
       and(
         eq(hindsightMemories.organizationId, params.organizationId),
         eq(hindsightMemories.contentHash, contentHash),
+        eq(hindsightMemories.isDemo, Boolean(params.isDemo)),
       ),
     )
     .limit(1);
