@@ -98,7 +98,7 @@ export function LandingPage() {
             Incident Intelligence AI
           </Link>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#9BAEC5]">
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#9BAEC5]">
             <a
               href="#preview"
               className="hover:text-[#F4F7FB] transition-colors whitespace-nowrap shrink-0"

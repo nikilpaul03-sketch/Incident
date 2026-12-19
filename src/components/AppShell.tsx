@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -16,10 +16,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
-  Settings,
   ShieldAlert,
-  ShieldCheck,
-  Sparkles,
   Users,
   X,
 } from 'lucide-react';
@@ -30,15 +27,30 @@ import { RoleText } from './StatusText.tsx';
 const PRIMARY_NAV = [
   { to: '/app', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/app/incidents', label: 'Incidents', icon: ShieldAlert },
-  { to: '/app/investigator', label: 'AI Investigator', icon: BrainCircuit },
-  { to: '/app/memory', label: 'Hindsight Memory', icon: Network },
-  { to: '/app/demo', label: 'Watch AI Learn', icon: Sparkles },
+  { to: '/app/investigation', label: 'AI Investigation', icon: BrainCircuit },
+  { to: '/app/lessons', label: 'Past Lessons', icon: Network },
   { to: '/app/runbooks', label: 'Runbooks', icon: BookOpen },
-  { to: '/app/analytics', label: 'Analytics', icon: BarChart3 },
-  { to: '/app/team', label: 'Team', icon: Users },
-  { to: '/app/security', label: 'Security', icon: ShieldCheck },
-  { to: '/app/settings', label: 'Settings', icon: Settings },
+  { to: '/app/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/app/team', label: 'Team & Settings', icon: Users },
 ];
+
+const navPathAliases: Record<string, string[]> = {
+  '/app/investigation': ['/app/investigator'],
+  '/app/lessons': ['/app/memory'],
+  '/app/reports': ['/app/analytics'],
+};
+
+function matchesNavigationPath(to: string, pathname: string, end = false) {
+  if (to === '/app/team') {
+    return (
+      pathname.startsWith('/app/team') ||
+      pathname.startsWith('/app/settings') ||
+      pathname.startsWith('/app/security')
+    );
+  }
+  const paths = [to, ...(navPathAliases[to] ?? [])];
+  return paths.some((path) => (end ? pathname === path : pathname.startsWith(path)));
+}
 
 export function AppShell() {
   const {
@@ -55,8 +67,47 @@ export function AppShell() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [orgPopoverOpen, setOrgPopoverOpen] = useState(false);
+  const mobileDrawerRef = useRef<HTMLDivElement | null>(null);
+  const mobileMenuButtonRef = useRef<HTMLButtonElement | null>(null);
   const location = useLocation();
   const isAuthenticating = authState === 'authenticating';
+
+  const closeMobileMenu = () => {
+    setMobileOpen(false);
+    mobileMenuButtonRef.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const drawer = mobileDrawerRef.current;
+    const focusableElements = () =>
+      Array.from(
+        drawer?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+    focusableElements()[0]?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        closeMobileMenu();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const elements = focusableElements();
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen]);
 
   // Reuse cached dashboard query for live active-incident indicator
   const { data: dashboardData } = useQuery({
@@ -73,8 +124,8 @@ export function AppShell() {
           <div className="w-8 h-8 border-2 border-[#22D3EE] border-t-transparent rounded-full animate-spin mx-auto" />
           <p className="text-sm text-[#9BAEC5]">
             {authState === 'logging_out'
-              ? 'Signing out securely...'
-              : 'Initializing operations workspace...'}
+              ? 'Signing out…'
+              : 'Preparing your workspace…'}
           </p>
         </div>
       </div>
@@ -104,13 +155,13 @@ export function AppShell() {
         <main className="flex-1 flex items-center justify-center p-6">
           <div className="w-full max-w-md surface-panel rounded-2xl p-8 space-y-6">
             <div className="space-y-2.5">
-              <p className="text-xs font-medium text-[#22D3EE]">Operations Command Center</p>
+              <p className="text-xs font-medium text-[#22D3EE]">Your incident workspace</p>
               <h1 className="font-display text-2xl font-bold tracking-tight text-[#F4F7FB]">
-                Sign in to your organization workspace
+                Sign in to continue
               </h1>
               <p className="text-sm text-[#9BAEC5] leading-relaxed">
-                Authenticate with Google to access isolated Cloud SQL incident records, Hindsight
-                persistent memory banks, and the live AI Investigator.
+                Use your Google account to view incidents, investigate what happened, and keep
+                useful lessons with your team.
               </p>
             </div>
 
@@ -142,8 +193,7 @@ export function AppShell() {
             </div>
 
             <p className="text-xs text-[#64748B] leading-relaxed border-t border-slate-800/80 pt-4">
-              Every organization receives a dedicated Hindsight memory bank and 4-tier role-based
-              access controls backed by Cloud SQL PostgreSQL.
+              Your team’s incident information stays within its own workspace.
             </p>
           </div>
         </main>
@@ -153,11 +203,10 @@ export function AppShell() {
 
   const activeCount = Number(dashboardData?.kpis?.activeIncidents ?? 0);
   const criticalCount = Number(dashboardData?.kpis?.criticalIncidents ?? 0);
+  const canCreateIncidents = ['owner', 'admin', 'engineer'].includes(profile.membership.role);
 
   const currentNav =
-    PRIMARY_NAV.find((item) =>
-      item.end ? location.pathname === item.to : location.pathname.startsWith(item.to),
-    ) ??
+    PRIMARY_NAV.find((item) => matchesNavigationPath(item.to, location.pathname, item.end)) ??
     (location.pathname.includes('/incidents/')
       ? { label: 'Incident Details', to: '/app/incidents' }
       : PRIMARY_NAV[0]);
@@ -187,7 +236,7 @@ export function AppShell() {
           {isMobileDrawer ? (
             <button
               type="button"
-              onClick={() => setMobileOpen(false)}
+              onClick={closeMobileMenu}
               aria-label="Close navigation"
               className="p-1.5 rounded-lg text-[#9BAEC5] hover:text-[#F4F7FB] hover:bg-[#142033] cursor-pointer"
             >
@@ -226,8 +275,8 @@ export function AppShell() {
                   <p className="text-xs font-medium text-[#F4F7FB] truncate">
                     {profile.organization.name}
                   </p>
-                  <p className="text-[11px] font-mono text-[#64748B] truncate">
-                    {profile.organization.hindsightBankId}
+                  <p className="text-[11px] text-[#64748B] truncate">
+                    Team workspace
                   </p>
                 </div>
               </div>
@@ -237,12 +286,12 @@ export function AppShell() {
             {orgPopoverOpen && (
               <div className="absolute left-3 right-3 top-full mt-1.5 z-40 rounded-xl bg-[#111C2C] border border-slate-700/60 shadow-2xl p-3 space-y-2 text-xs">
                 <div className="space-y-0.5">
-                  <p className="text-[#9BAEC5] font-medium">Active Organization</p>
+                  <p className="text-[#9BAEC5] font-medium">Workspace</p>
                   <p className="text-[#F4F7FB] font-semibold truncate">
                     {profile.organization.name}
                   </p>
-                  <p className="font-mono text-[11px] text-[#64748B] truncate">
-                    Bank: {profile.organization.hindsightBankId}
+                  <p className="text-[11px] text-[#64748B] truncate">
+                    Team workspace
                   </p>
                 </div>
                 <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
@@ -251,11 +300,11 @@ export function AppShell() {
                     to="/app/settings"
                     onClick={() => {
                       setOrgPopoverOpen(false);
-                      setMobileOpen(false);
+                      if (isMobileDrawer) closeMobileMenu();
                     }}
                     className="text-[11px] text-[#22D3EE] hover:underline"
                   >
-                    Manage Org
+                    Workspace settings
                   </Link>
                 </div>
               </div>
@@ -264,7 +313,11 @@ export function AppShell() {
         )}
 
         {/* Navigation Links */}
-        <nav className="flex-1 px-2.5 py-4 space-y-1 overflow-y-auto" aria-label="Primary">
+        <nav
+          id={isMobileDrawer ? 'mobile-primary-navigation' : undefined}
+          className="flex-1 px-2.5 py-4 space-y-1 overflow-y-auto"
+          aria-label="Primary navigation"
+        >
           {PRIMARY_NAV.map((item) => {
             const Icon = item.icon;
             return (
@@ -273,16 +326,20 @@ export function AppShell() {
                 to={item.to}
                 end={item.end}
                 title={narrow ? item.label : undefined}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center ${
+                onClick={() => {
+                  if (isMobileDrawer) closeMobileMenu();
+                }}
+                className={({ isActive }) => {
+                  const selected =
+                    isActive || matchesNavigationPath(item.to, location.pathname, item.end);
+                  return `flex items-center ${
                     narrow ? 'justify-center px-2' : 'gap-3 px-3'
                   } min-h-[40px] lg:min-h-[38px] py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap ${
-                    isActive
+                    selected
                       ? 'bg-[#22D3EE]/12 text-[#22D3EE] border border-[#22D3EE]/25'
                       : 'text-[#9BAEC5] hover:text-[#F4F7FB] hover:bg-[#142033]/80 border border-transparent'
-                  }`
-                }
+                  }`;
+                }}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 {!narrow && <span className="truncate flex-1">{item.label}</span>}
@@ -316,7 +373,7 @@ export function AppShell() {
               />
               {!narrow && (
                 <span className="truncate text-[11px]">
-                  {wsConnected ? 'Live stream active' : 'Reconnecting'}
+                  {wsConnected ? 'Live updates active' : 'Reconnecting'}
                 </span>
               )}
             </span>
@@ -372,11 +429,18 @@ export function AppShell() {
 
       {/* Mobile Drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          ref={mobileDrawerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Mobile navigation"
+        >
           <div className="w-72 max-w-[85vw] h-full">{renderSidebar(true)}</div>
           <div
             className="flex-1 bg-black/75 backdrop-blur-sm"
-            onClick={() => setMobileOpen(false)}
+            aria-hidden="true"
+            onClick={closeMobileMenu}
           />
         </div>
       )}
@@ -387,9 +451,12 @@ export function AppShell() {
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
-              onClick={() => setMobileOpen(!mobileOpen)}
+              ref={mobileMenuButtonRef}
+              onClick={() => (mobileOpen ? closeMobileMenu() : setMobileOpen(true))}
               className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#9BAEC5] hover:bg-[#142033] cursor-pointer"
               aria-label="Toggle navigation"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-primary-navigation"
             >
               {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -435,14 +502,16 @@ export function AppShell() {
               </span>
             </Link>
 
-            <Link
-              to="/app/incidents"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#22D3EE] text-[#070B14] hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">New Incident</span>
-              <span className="sm:hidden">Report</span>
-            </Link>
+            {canCreateIncidents && (
+              <Link
+                to="/app/incidents?create=1"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#22D3EE] text-[#070B14] hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Report an Incident</span>
+                <span className="sm:hidden">Report</span>
+              </Link>
+            )}
           </div>
         </header>
 

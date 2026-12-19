@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MailPlus, Plus, Server, Trash2, Users } from 'lucide-react';
 import { api } from '../lib/api.ts';
@@ -120,13 +121,23 @@ export function TeamPage() {
 
   return (
     <PageTransition className="space-y-8">
-      <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7FB]">
-          Team, RBAC &amp; Service Ownership
-        </h1>
-        <p className="text-sm text-[#9BAEC5] mt-1">
-          4-tier role hierarchy (Owner, Admin, Engineer, Member), invitations, and escalation ownership
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F7FB]">
+            Team &amp; Settings
+          </h1>
+          <p className="text-sm text-[#9BAEC5] mt-1">
+            Manage teammates, access, and the services your team supports.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/app/settings" className="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-700/80 text-sm text-[#C7D2E0] hover:border-[#22D3EE]/50">
+            Workspace settings
+          </Link>
+          <Link to="/app/security" className="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-700/80 text-sm text-[#C7D2E0] hover:border-[#22D3EE]/50">
+            Security &amp; activity
+          </Link>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -136,7 +147,7 @@ export function TeamPage() {
             <div className="px-6 py-4 border-b border-slate-800/80 flex items-center justify-between">
               <h2 className="font-display text-sm font-semibold text-[#F4F7FB] flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#22D3EE]" />
-                <span>Workspace Members ({data.members?.length ?? 0})</span>
+                <span>Team members ({data.members?.length ?? 0})</span>
               </h2>
               <div className="flex items-center gap-2 text-[11px] text-[#9BAEC5]">
                 <span>Your role:</span>
@@ -282,7 +293,7 @@ export function TeamPage() {
           <div className="px-6 py-4 border-b border-slate-800/80">
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB] flex items-center gap-2">
               <Server className="w-4 h-4 text-[#2DD4BF]" />
-              <span>Owned Microservices ({data.services?.length ?? 0})</span>
+              <span>Services ({data.services?.length ?? 0})</span>
             </h2>
           </div>
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpDown, ChevronLeft, ChevronRight, Plus, Search, X } from 'lucide-react';
@@ -21,7 +21,7 @@ type SortField = 'createdAt' | 'severity' | 'recoveryMinutes';
 export function IncidentsPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { profile } = useAuth();
   const { pushToast } = useToast();
   const role = profile?.membership.role ?? 'member';
@@ -34,15 +34,32 @@ export function IncidentsPage() {
   const [sortField, setSortField] = useState<SortField>('createdAt');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [page, setPage] = useState(1);
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(searchParams.get('create') === '1' && canWrite);
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [severity, setSeverity] = useState<'critical' | 'high' | 'medium' | 'low'>('high');
-  const [category, setCategory] = useState('database-connectivity');
-  const [serviceSlug, setServiceSlug] = useState('payments-api');
+  const [serviceSlug, setServiceSlug] = useState('');
   const [rawLogs, setRawLogs] = useState('');
   const [jsonInput, setJsonInput] = useState('');
+  const [validationErrors, setValidationErrors] = useState<{
+    title?: string;
+    description?: string;
+    service?: string;
+  }>({});
+
+  useEffect(() => {
+    if (searchParams.get('create') === '1' && canWrite) setShowCreate(true);
+  }, [searchParams, canWrite]);
+
+  const closeCreate = () => {
+    setShowCreate(false);
+    if (searchParams.get('create') === '1') {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('create');
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
 
   const { data, isLoading } = useQuery({
     queryKey: ['incidents'],
@@ -82,9 +99,10 @@ export function IncidentsPage() {
 
   const createMutation = useMutation({
     mutationFn: async () => {
+      const category = 'infrastructure';
       let payload = {
-        title,
-        description,
+        title: title.trim(),
+        description: description.trim(),
         severity,
         category,
         affectedServices: serviceSlug ? [serviceSlug] : [],
@@ -99,13 +117,13 @@ export function IncidentsPage() {
         }
         payload = {
           title:
-            typeof parsed.title === 'string' && parsed.title
-              ? parsed.title
-              : title || 'Imported JSON Incident',
+            typeof parsed.title === 'string' && parsed.title.trim()
+              ? parsed.title.trim()
+              : title.trim(),
           description:
-            typeof parsed.description === 'string' && parsed.description
-              ? parsed.description
-              : description || JSON.stringify(parsed),
+            typeof parsed.description === 'string' && parsed.description.trim()
+              ? parsed.description.trim()
+              : description.trim(),
           severity:
             parsed.severity === 'critical' ||
             parsed.severity === 'high' ||
@@ -115,34 +133,66 @@ export function IncidentsPage() {
               : severity,
           category:
             typeof parsed.category === 'string' && parsed.category ? parsed.category : category,
-          affectedServices: Array.isArray(parsed.services)
-            ? parsed.services.filter((s): s is string => typeof s === 'string')
-            : payload.affectedServices,
+          affectedServices:
+            Array.isArray(parsed.services) && parsed.services.some((service) => typeof service === 'string' && service.trim())
+              ? parsed.services.filter((service): service is string => typeof service === 'string' && Boolean(service.trim()))
+              : payload.affectedServices,
           rawLogs: typeof parsed.logs === 'string' ? parsed.logs : rawLogs,
         };
       }
       const created = await api.createIncident(payload);
+      let investigationError: string | undefined;
       try {
         await api.investigateIncident(created.incident.id);
-      } catch {
-        // Incident is safely persisted; user can re-run investigation on detail page
+      } catch (error) {
+        investigationError =
+          error instanceof Error ? error.message : 'The investigation could not be started.';
       }
-      return created;
+      return { created, investigationError };
     },
-    onSuccess: (created) => {
+    onSuccess: ({ created, investigationError }) => {
       queryClient.invalidateQueries({ queryKey: ['incidents'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
-      setShowCreate(false);
+      closeCreate();
       setTitle('');
       setDescription('');
       setRawLogs('');
       setJsonInput('');
-      pushToast(`Created ${created?.incident?.incidentKey ?? 'incident'}.`, 'success');
+      setServiceSlug('');
+      setValidationErrors({});
+      pushToast(
+        investigationError
+          ? 'Incident reported. The investigation did not start; you can retry it from the incident page.'
+          : `Incident reported and investigation started for ${created?.incident?.incidentKey ?? 'your incident'}.`,
+        investigationError ? 'info' : 'success',
+      );
       if (created?.incident?.id) {
         navigate(`/app/incidents/${created.incident.id}`);
       }
     },
+    onError: (error) => {
+      pushToast(error instanceof Error ? error.message : 'The incident could not be reported.', 'error');
+    },
   });
+
+  useEffect(() => {
+    if (!showCreate) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !createMutation.isPending) closeCreate();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showCreate, createMutation.isPending, searchParams, setSearchParams]);
+
+  const submitCreate = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const errors: typeof validationErrors = {};
+    if (!title.trim()) errors.title = 'Enter a short title for the incident.';
+    if (!description.trim()) errors.description = 'Describe what happened and who is affected.';
+    if (!serviceSlug) errors.service = 'Choose the service affected by this incident.';
+    setValidationErrors(errors);
+    if (Object.keys(errors).length === 0) createMutation.mutate();
+  };
 
   const incidents: IncidentRecord[] = data?.incidents ?? [];
 
@@ -192,12 +242,11 @@ export function IncidentsPage() {
     <PageTransition className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[#F4F7FB]">
-            Incident Queue
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#F4F7FB]">
+            Incidents
           </h1>
           <p className="text-sm text-[#9BAEC5] mt-0.5">
-            {filteredAndSorted.length} incident{filteredAndSorted.length === 1 ? '' : 's'} · Search,
-            sort, update statuses, or launch Hindsight investigations
+            {filteredAndSorted.length} incident{filteredAndSorted.length === 1 ? '' : 's'} · Review what happened and track each resolution
           </p>
         </div>
         {canWrite && (
@@ -207,7 +256,7 @@ export function IncidentsPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] font-semibold text-xs transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>Create Incident</span>
+            <span>Report an Incident</span>
           </button>
         )}
       </div>
@@ -459,141 +508,179 @@ export function IncidentsPage() {
         )}
       </div>
 
-      {/* Create Incident Modal */}
+      {/* Incident report form */}
       {showCreate && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-          <div className="w-full max-w-xl surface-elevated rounded-2xl p-6 space-y-4 my-8">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-semibold text-[#F4F7FB]">
-                Ingest New Incident
-              </h2>
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="incident-report-title"
+            className="w-full max-w-2xl surface-elevated rounded-2xl p-5 sm:p-7 space-y-5 my-8"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <h2 id="incident-report-title" className="font-display text-xl font-semibold text-[#F4F7FB]">
+                  Report an incident
+                </h2>
+                <p className="text-sm text-[#9BAEC5]">
+                  Share what happened. Your team can add evidence and review the investigation next.
+                </p>
+              </div>
               <button
                 type="button"
-                onClick={() => setShowCreate(false)}
+                onClick={closeCreate}
+                disabled={createMutation.isPending}
                 aria-label="Close modal"
-                className="p-1.5 rounded-lg text-[#64748B] hover:text-[#F4F7FB] cursor-pointer"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-[#9BAEC5] hover:text-[#F4F7FB] hover:bg-[#142033] disabled:opacity-50"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" aria-hidden="true" />
               </button>
             </div>
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                createMutation.mutate();
-              }}
-              className="space-y-4"
-            >
-              <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">Title</label>
+            <form onSubmit={submitCreate} className="space-y-4">
+              <div className="space-y-1.5">
+                <label htmlFor="incident-title" className="block text-sm font-medium text-[#D5DEE9]">
+                  Incident title <span className="text-red-300" aria-hidden="true">*</span>
+                </label>
                 <input
-                  required={!jsonInput.trim()}
+                  id="incident-title"
+                  autoFocus
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="PostgreSQL connection pool timeout on payments-api"
-                  className="w-full px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus:outline-none focus:border-[#22D3EE]"
+                  onChange={(event) => {
+                    setTitle(event.target.value);
+                    setValidationErrors((current) => ({ ...current, title: undefined }));
+                  }}
+                  placeholder="For example: Checkout is failing for some customers"
+                  aria-invalid={Boolean(validationErrors.title)}
+                  aria-describedby={validationErrors.title ? 'incident-title-error' : undefined}
+                  className="w-full min-h-[44px] px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus:outline-none focus:border-[#22D3EE] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/60"
                 />
+                {validationErrors.title && <p id="incident-title-error" className="text-sm text-red-300">{validationErrors.title}</p>}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs text-[#9BAEC5] mb-1">Severity</label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label htmlFor="incident-service" className="block text-sm font-medium text-[#D5DEE9]">
+                    Affected service <span className="text-red-300" aria-hidden="true">*</span>
+                  </label>
                   <select
-                    value={severity}
-                    onChange={(e) => setSeverity(e.target.value as 'critical' | 'high' | 'medium' | 'low')}
-                    className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
-                  >
-                    <option value="critical">Critical</option>
-                    <option value="high">High</option>
-                    <option value="medium">Medium</option>
-                    <option value="low">Low</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs text-[#9BAEC5] mb-1">Category</label>
-                  <input
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs text-[#9BAEC5] mb-1">Service</label>
-                  <select
+                    id="incident-service"
                     value={serviceSlug}
-                    onChange={(e) => setServiceSlug(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
+                    onChange={(event) => {
+                      setServiceSlug(event.target.value);
+                      setValidationErrors((current) => ({ ...current, service: undefined }));
+                    }}
+                    aria-invalid={Boolean(validationErrors.service)}
+                    aria-describedby={validationErrors.service ? 'incident-service-error' : undefined}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/60"
                   >
-                    {(servicesData?.services ?? []).map((s: { slug: string; name: string }) => (
-                      <option key={s.slug} value={s.slug}>
-                        {s.name}
-                      </option>
+                    <option value="">Choose a service</option>
+                    {(servicesData?.services ?? []).map((service: { slug: string; name: string }) => (
+                      <option key={service.slug} value={service.slug}>{service.name}</option>
                     ))}
                   </select>
+                  {validationErrors.service && <p id="incident-service-error" className="text-sm text-red-300">{validationErrors.service}</p>}
+                  {(servicesData?.services ?? []).length === 0 && (
+                    <p className="text-xs text-[#8293A8]">Ask a workspace admin to add services before reporting.</p>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="incident-severity" className="block text-sm font-medium text-[#D5DEE9]">Severity</label>
+                  <select
+                    id="incident-severity"
+                    value={severity}
+                    onChange={(event) => setSeverity(event.target.value as 'critical' | 'high' | 'medium' | 'low')}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/60"
+                  >
+                    <option value="critical">Critical — major customer impact</option>
+                    <option value="high">High — significant impact</option>
+                    <option value="medium">Medium — limited impact</option>
+                    <option value="low">Low — minor issue</option>
+                  </select>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">Description</label>
-                <textarea
-                  required={!jsonInput.trim()}
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">Raw Error Logs</label>
-                <textarea
-                  rows={3}
-                  value={rawLogs}
-                  onChange={(e) => setRawLogs(e.target.value)}
-                  placeholder="Paste error logs or stack traces (secrets are redacted automatically)..."
-                  className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 font-mono text-xs text-[#F4F7FB]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">
-                  Or Structured JSON Payload (Optional)
+              <div className="space-y-1.5">
+                <label htmlFor="incident-description" className="block text-sm font-medium text-[#D5DEE9]">
+                  What happened? <span className="text-red-300" aria-hidden="true">*</span>
                 </label>
                 <textarea
-                  rows={2}
-                  value={jsonInput}
-                  onChange={(e) => setJsonInput(e.target.value)}
-                  placeholder='{"title":"...", "severity":"critical", "services":["payments-api"], "logs":"..."}'
-                  className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 font-mono text-xs text-[#9BAEC5]"
+                  id="incident-description"
+                  rows={4}
+                  value={description}
+                  onChange={(event) => {
+                    setDescription(event.target.value);
+                    setValidationErrors((current) => ({ ...current, description: undefined }));
+                  }}
+                  placeholder="Describe what people are seeing, when it started, and who or what is affected."
+                  aria-invalid={Boolean(validationErrors.description)}
+                  aria-describedby={validationErrors.description ? 'incident-description-error' : undefined}
+                  className="w-full px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/60"
                 />
+                {validationErrors.description && <p id="incident-description-error" className="text-sm text-red-300">{validationErrors.description}</p>}
               </div>
 
+              <details className="group rounded-lg border border-slate-700/70 bg-[#0A1020]/60">
+                <summary className="cursor-pointer px-4 py-3 text-sm text-[#C7D2E0] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#22D3EE]">
+                  Add logs or technical details <span className="text-xs text-[#8293A8]">(optional)</span>
+                </summary>
+                <div className="px-4 pb-4 space-y-4">
+                  <div className="space-y-1.5">
+                    <label htmlFor="incident-logs" className="block text-sm font-medium text-[#D5DEE9]">
+                      Error logs or stack traces
+                    </label>
+                    <textarea
+                      id="incident-logs"
+                      rows={4}
+                      value={rawLogs}
+                      onChange={(event) => setRawLogs(event.target.value)}
+                      placeholder="Paste only relevant lines. Secrets are redacted before storage."
+                      className="w-full px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 font-mono text-xs text-[#F4F7FB] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/60"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="incident-json" className="block text-sm font-medium text-[#D5DEE9]">
+                      Structured details (JSON)
+                    </label>
+                    <textarea
+                      id="incident-json"
+                      rows={3}
+                      value={jsonInput}
+                      onChange={(event) => setJsonInput(event.target.value)}
+                      placeholder='{"title":"...", "severity":"high", "services":["..."], "logs":"..."}'
+                      className="w-full px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 font-mono text-xs text-[#C7D2E0] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/60"
+                    />
+                  </div>
+                </div>
+              </details>
+
               {createMutation.error && (
-                <p className="text-xs text-[#F87171]">
+                <p role="alert" className="text-sm text-[#F87171]">
                   {createMutation.error instanceof Error
                     ? createMutation.error.message
-                    : 'Creation failed'}
+                    : 'The incident could not be reported. Please try again.'}
                 </p>
               )}
 
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreate(false)}
-                  className="px-4 py-2 text-xs text-[#9BAEC5] hover:text-[#F4F7FB] cursor-pointer"
+                  onClick={closeCreate}
+                  disabled={createMutation.isPending}
+                  className="min-h-[44px] px-4 py-2 text-sm text-[#9BAEC5] hover:text-[#F4F7FB] disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={createMutation.isPending}
-                  className="px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] px-5 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-sm font-semibold disabled:opacity-50"
                 >
-                  {createMutation.isPending ? 'Ingesting & Investigating...' : 'Submit Incident'}
+                  {createMutation.isPending ? 'Reporting incident…' : 'Report incident'}
                 </button>
               </div>
             </form>
-          </div>
+          </section>
         </div>
       )}
     </PageTransition>

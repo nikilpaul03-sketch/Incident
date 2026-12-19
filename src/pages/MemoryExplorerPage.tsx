@@ -89,8 +89,6 @@ export function MemoryExplorerPage() {
     externalSynced: boolean;
     externalStatus: string;
     memoryId: number;
-    operationId: string | null;
-    externalError?: string;
   } | null>(null);
 
   const [showRetain, setShowRetain] = useState(false);
@@ -99,7 +97,7 @@ export function MemoryExplorerPage() {
   const [memContent, setMemContent] = useState('');
   const [memOutcome, setMemOutcome] = useState('neutral');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ['memory'],
     queryFn: api.getMemoryHistory,
   });
@@ -136,15 +134,12 @@ export function MemoryExplorerPage() {
         title: memTitle,
         content: memContent,
         outcome: memOutcome,
-        confidence: 90,
       }),
     onSuccess: (res) => {
       setRetainFeedback({
         externalSynced: Boolean(res.externalSynced),
         externalStatus: res.externalStatus || (res.externalSynced ? 'succeeded' : 'failed'),
         memoryId: res.memory?.id,
-        operationId: res.externalResponse?.operationId ?? res.memory?.externalMemoryId ?? null,
-        externalError: res.externalError,
       });
       setShowRetain(false);
       setMemTitle('');
@@ -153,11 +148,13 @@ export function MemoryExplorerPage() {
       queryClient.invalidateQueries({ queryKey: ['memory-status'] });
       pushToast(
         res.externalSynced
-          ? 'Memory retained to Hindsight Cloud and PostgreSQL.'
-          : 'Memory saved to PostgreSQL fallback.',
+          ? 'Lesson saved and synced with the external memory service.'
+          : 'Lesson saved to workspace memory. External sync was not confirmed.',
         res.externalSynced ? 'success' : 'info',
       );
     },
+    onError: (error) =>
+      pushToast(error instanceof Error ? error.message : 'The lesson could not be saved.', 'error'),
   });
 
   const memories: MemoryRecord[] = data?.memories ?? [];
@@ -190,6 +187,9 @@ export function MemoryExplorerPage() {
       y: 175 + Math.sin(angle) * radius * 0.92,
     });
   });
+  const visibleEdgeCount = edges.filter(
+    (edge) => nodePositions.has(edge.sourceMemoryId) && nodePositions.has(edge.targetMemoryId),
+  ).length;
 
   const activeNode =
     graphNodes.find((n) => n.id === selectedNodeId) ?? graphNodes[0] ?? null;
@@ -209,46 +209,67 @@ export function MemoryExplorerPage() {
         }
       : null);
   const activeLocalMatches = reflectResult?.recalled ?? recallOnlyResult?.memories ?? [];
+  const workedLessons = memories.filter((memory) => memory.outcome === 'worked');
+  const failedLessons = memories.filter((memory) => memory.outcome === 'failed');
+
+  if (isLoading) {
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label="Loading past lessons">
+        <div className="h-10 w-56 rounded-lg bg-[#111C2C] animate-pulse" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[1, 2, 3].map((item) => <div key={item} className="h-28 rounded-xl bg-[#111C2C] animate-pulse" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="p-5 rounded-xl bg-red-950/30 border border-red-500/35 text-sm text-red-200" role="alert">
+        {error instanceof Error ? error.message : 'Past lessons could not be loaded.'}
+      </div>
+    );
+  }
 
   return (
     <PageTransition className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#22D3EE]">Persistent Knowledge Graph</p>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[#F4F7FB] mt-0.5">
-            Hindsight Memory Explorer
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#F4F7FB]">
+            Past Lessons
           </h1>
           <p className="text-sm text-[#9BAEC5] mt-0.5">
-            Clear separation between external Hindsight Cloud memory and PostgreSQL vector fallback
+            See what your team resolved, what worked, and what may help next time.
           </p>
         </div>
 
-        {canRetain && (
-          <button
-            type="button"
-            onClick={() => setShowRetain(!showRetain)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-xs font-semibold cursor-pointer"
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to="/app/demo"
+            className="inline-flex items-center min-h-[40px] px-3 rounded-lg border border-slate-700/80 text-sm text-[#C7D2E0] hover:border-[#22D3EE]/50"
           >
-            <Plus className="w-4 h-4" />
-            <span>Retain Memory</span>
-          </button>
-        )}
+            Guided demo <span className="ml-1 text-xs text-[#8293A8]">(isolated sandbox)</span>
+          </Link>
+          {canRetain && (
+            <button
+              type="button"
+              onClick={() => setShowRetain(!showRetain)}
+              className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-sm font-semibold"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Save a lesson</span>
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* External vs Local Storage Status Cards */}
+      {/* Live storage status */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="surface-panel rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-xs text-[#9BAEC5]">
             <span className="inline-flex items-center gap-1.5">
               <Cloud className="w-3.5 h-3.5 text-[#22D3EE]" />
-              <span>External Hindsight Cloud</span>
-            </span>
-            <span className="font-mono text-[#64748B]">
-              {conn?.externalReachable
-                ? `HTTP ${conn.statusCode ?? 200}`
-                : conn?.externalConfigured
-                  ? 'Unreachable'
-                  : 'Unconfigured'}
+              <span>External memory sync</span>
             </span>
           </div>
           <p
@@ -259,32 +280,23 @@ export function MemoryExplorerPage() {
             {conn?.externalReachable
               ? 'Connected'
               : conn?.externalConfigured
-                ? 'Fallback Active'
-                : 'Local Fallback Mode'}
+                ? 'Not available; workspace memory is active'
+                : 'Not configured; workspace memory is active'}
           </p>
-          <p className="font-mono text-[11px] text-[#64748B] truncate">
-            Bank: {statusData?.bankId ?? '—'}
-          </p>
+          <p className="text-xs text-[#8293A8]">A failed sync does not mean a lesson was lost.</p>
         </div>
 
         <div className="surface-panel rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-xs text-[#9BAEC5]">
-            <span>Cloud Bank Memory Count</span>
-            <span className="font-mono text-[#64748B]">
-              {conn?.bankExists === true
-                ? 'active'
-                : conn?.bankExists === false
-                  ? 'empty'
-                  : 'pending'}
-            </span>
+            <span>External lessons</span>
           </div>
           <p className="font-mono text-2xl font-semibold text-[#F4F7FB] tabular-nums">
             {typeof conn?.externalMemoryCount === 'number' ? conn.externalMemoryCount : '—'}
           </p>
-          <p className="text-[11px] text-[#64748B]">
+          <p className="text-xs text-[#8293A8]">
             {conn?.externalMemoryCount !== null && conn?.externalMemoryCount !== undefined
-              ? 'Reported by Hindsight Cloud /stats'
-              : 'External /stats count unavailable'}
+              ? 'Count reported by the external memory service'
+              : 'The external lesson count is not available'}
           </p>
         </div>
 
@@ -292,16 +304,15 @@ export function MemoryExplorerPage() {
           <div className="flex items-center justify-between text-xs text-[#9BAEC5]">
             <span className="inline-flex items-center gap-1.5">
               <Database className="w-3.5 h-3.5 text-[#2DD4BF]" />
-              <span>PostgreSQL Vector Mirror</span>
+              <span>Workspace lessons</span>
             </span>
-            <span className="font-mono text-[#64748B]">Cloud SQL</span>
           </div>
           <p className="font-mono text-2xl font-semibold text-[#F4F7FB] tabular-nums">
             {statusData?.storedCount ?? memories.length}
           </p>
-          <p className="text-[11px] text-[#64748B] tabular-nums">
-            {memories.filter((m) => m.storageBackend === 'hindsight_cloud').length} cloud-synced ·{' '}
-            {memories.filter((m) => m.storageBackend !== 'hindsight_cloud').length} local fallback
+          <p className="text-xs text-[#8293A8] tabular-nums">
+            {memories.filter((m) => m.storageBackend === 'hindsight_cloud').length} synced ·{' '}
+            {memories.filter((m) => m.storageBackend !== 'hindsight_cloud').length} workspace-only
           </p>
         </div>
       </div>
@@ -322,19 +333,9 @@ export function MemoryExplorerPage() {
           <div className="space-y-1">
             <p className="font-medium">
               {retainFeedback.externalSynced
-                ? `Hindsight Cloud Retain Succeeded (Local Record #${retainFeedback.memoryId})`
-                : `External Hindsight Cloud Retain ${retainFeedback.externalStatus.toUpperCase()} — Saved to PostgreSQL Fallback (#${retainFeedback.memoryId})`}
+                ? `Lesson #${retainFeedback.memoryId} saved and synced with the external memory service.`
+                : `Lesson #${retainFeedback.memoryId} saved to workspace memory. External sync: ${retainFeedback.externalStatus}.`}
             </p>
-            {retainFeedback.operationId && (
-              <p className="font-mono text-[11px]">
-                External Operation ID: {retainFeedback.operationId}
-              </p>
-            )}
-            {retainFeedback.externalError && (
-              <p className="font-mono text-[11px] text-[#FBBF24]">
-                Error: {retainFeedback.externalError}
-              </p>
-            )}
           </div>
         </div>
       )}
@@ -347,45 +348,64 @@ export function MemoryExplorerPage() {
           }}
           className="surface-elevated rounded-xl p-5 space-y-3"
         >
-          <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-            Retain New Hindsight Memory
+          <h2 className="font-display text-base font-semibold text-[#F4F7FB]">
+            Save a lesson
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <select
-              value={memType}
-              onChange={(e) => setMemType(e.target.value)}
-              className="px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
-            >
-              <option value="organizational">Organizational Memory</option>
-              <option value="pattern">Pattern Memory</option>
-              <option value="resolution">Resolution Memory</option>
-              <option value="incident">Incident Memory</option>
-            </select>
-            <select
-              value={memOutcome}
-              onChange={(e) => setMemOutcome(e.target.value)}
-              className="px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
-            >
-              <option value="neutral">Neutral Context</option>
-              <option value="worked">Proven Worked Fix</option>
-              <option value="failed">Failed Fix (Avoid)</option>
-            </select>
-            <input
-              required
-              value={memTitle}
-              onChange={(e) => setMemTitle(e.target.value)}
-              placeholder="Memory title..."
-              className="px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
-            />
+          <p className="text-sm text-[#9BAEC5]">
+            Record a real outcome or reusable approach. Do not mark an unverified idea as proven.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="space-y-1.5 text-sm text-[#D5DEE9]">
+              Lesson type
+              <select
+                value={memType}
+                onChange={(e) => setMemType(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB]"
+              >
+                <option value="organizational">Team guidance</option>
+                <option value="pattern">Recurring pattern</option>
+                <option value="resolution">Resolution</option>
+                <option value="incident">Incident detail</option>
+              </select>
+            </label>
+            <label className="space-y-1.5 text-sm text-[#D5DEE9]">
+              Outcome
+              <select
+                value={memOutcome}
+                onChange={(e) => setMemOutcome(e.target.value)}
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB]"
+              >
+                <option value="neutral">Not yet verified</option>
+                <option value="worked">Worked</option>
+                <option value="failed">Did not work</option>
+              </select>
+            </label>
+            <label className="sm:col-span-2 space-y-1.5 text-sm text-[#D5DEE9]">
+              Lesson title
+              <input
+                required
+                minLength={3}
+                maxLength={180}
+                value={memTitle}
+                onChange={(e) => setMemTitle(e.target.value)}
+                placeholder="Short lesson title"
+                className="w-full min-h-[44px] px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB]"
+              />
+            </label>
           </div>
-          <textarea
-            required
-            rows={2}
-            value={memContent}
-            onChange={(e) => setMemContent(e.target.value)}
-            placeholder="Operational architecture, escalation rule, or pattern knowledge..."
-            className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
-          />
+          <label className="block space-y-1.5 text-sm text-[#D5DEE9]">
+            What should your team remember?
+            <textarea
+              required
+              minLength={5}
+              maxLength={4000}
+              rows={4}
+              value={memContent}
+              onChange={(e) => setMemContent(e.target.value)}
+              placeholder="What happened, what worked or failed, and any useful context."
+              className="w-full px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB]"
+            />
+          </label>
           <div className="flex justify-end gap-2">
             <button
               type="button"
@@ -399,17 +419,82 @@ export function MemoryExplorerPage() {
               disabled={retainMutation.isPending}
               className="px-4 py-1.5 rounded-lg bg-[#22D3EE] text-[#070B14] text-xs font-semibold cursor-pointer"
             >
-              {retainMutation.isPending ? 'Retaining...' : 'Confirm Retain'}
+              {retainMutation.isPending ? 'Saving…' : 'Save lesson'}
             </button>
           </div>
         </form>
       )}
 
-      {/* Recall & Reflect Workbench */}
+      <section aria-labelledby="learning-summary-heading" className="space-y-4">
+        <div>
+          <h2 id="learning-summary-heading" className="font-display text-lg font-semibold text-[#F4F7FB]">
+            What your team has learned
+          </h2>
+          <p className="text-sm text-[#9BAEC5] mt-1">
+            These lessons come from saved incident outcomes. They can be used to find similar history during later investigations.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="surface-panel rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#34D399]">What worked</h3>
+            {workedLessons.length === 0 ? (
+              <p className="text-sm text-[#8293A8]">No successful outcomes have been saved yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {workedLessons.slice(0, 3).map((memory) => (
+                  <li key={memory.id} className="space-y-1">
+                    <p className="text-sm text-[#E8EEF6]">{memory.title}</p>
+                    <p className="text-xs text-[#9BAEC5] line-clamp-3">{memory.content}</p>
+                    {memory.sourceIncidentId && (
+                      <Link to={`/app/incidents/${memory.sourceIncidentId}`} className="text-xs text-[#22D3EE] hover:underline">
+                        From incident {memory.sourceIncidentId}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="surface-panel rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#F87171]">What did not work</h3>
+            {failedLessons.length === 0 ? (
+              <p className="text-sm text-[#8293A8]">No unsuccessful outcomes have been saved yet.</p>
+            ) : (
+              <ul className="space-y-3">
+                {failedLessons.slice(0, 3).map((memory) => (
+                  <li key={memory.id} className="space-y-1">
+                    <p className="text-sm text-[#E8EEF6]">{memory.title}</p>
+                    <p className="text-xs text-[#9BAEC5] line-clamp-3">{memory.content}</p>
+                    {memory.sourceIncidentId && (
+                      <Link to={`/app/incidents/${memory.sourceIncidentId}`} className="text-xs text-[#22D3EE] hover:underline">
+                        From incident {memory.sourceIncidentId}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="surface-panel rounded-xl p-5 space-y-3">
+            <h3 className="text-sm font-semibold text-[#E8EEF6]">How lessons help next time</h3>
+            <p className="text-sm text-[#9BAEC5] leading-relaxed">
+              When your team investigates a new incident, the system can search these saved outcomes for relevant patterns and resolutions.
+            </p>
+            <p className="text-xs text-[#8293A8]">
+              Only lessons shown in this workspace are included here; no learning totals or success rates are estimated.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Search and reflect on actual lessons */}
       <div className="surface-panel rounded-xl p-5 space-y-4">
-        <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-          Hindsight Recall &amp; Reflect Workbench
+        <h2 className="font-display text-base font-semibold text-[#F4F7FB]">
+          Find and reflect on past lessons
         </h2>
+        <p className="text-sm text-[#9BAEC5]">
+          Search for similar incidents or ask for a summary of what worked before.
+        </p>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -423,8 +508,9 @@ export function MemoryExplorerPage() {
             <input
               value={queryText}
               onChange={(e) => setQueryText(e.target.value)}
-              placeholder="Query symptoms, error codes, or services (e.g., SQLSTATE 53300, PgBouncer)..."
-              className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB] focus:outline-none focus:border-[#22D3EE]"
+              placeholder="Describe the issue or the lesson you are looking for…"
+              aria-label="Search past lessons"
+              className="w-full min-h-[44px] pl-9 pr-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus:outline-none focus:border-[#22D3EE]"
             />
           </div>
           <button
@@ -434,7 +520,7 @@ export function MemoryExplorerPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-700 hover:border-[#22D3EE]/40 text-[#F4F7FB] text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             <Search className="w-3.5 h-3.5" />
-            <span>{recallMutation.isPending ? 'Recalling...' : 'Recall Only'}</span>
+            <span>{recallMutation.isPending ? 'Searching…' : 'Find matching lessons'}</span>
           </button>
           <button
             type="submit"
@@ -442,7 +528,7 @@ export function MemoryExplorerPage() {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             <Sparkles className="w-3.5 h-3.5" />
-            <span>{reflectMutation.isPending ? 'Reflecting...' : 'Recall & Reflect'}</span>
+            <span>{reflectMutation.isPending ? 'Reflecting…' : 'Summarize past outcomes'}</span>
           </button>
         </form>
 
@@ -457,19 +543,16 @@ export function MemoryExplorerPage() {
                       : 'bg-amber-950/20 border-[#FBBF24]/35'
                   }`}
                 >
-                  <p className="font-mono text-[11px] text-[#F4F7FB]">
-                    External Recall:{' '}
+                  <p className="text-sm text-[#F4F7FB]">
+                    External lesson search:{' '}
                     <strong className={activeRecallMeta.externalRecallUsed ? 'text-[#34D399]' : 'text-[#FBBF24]'}>
-                      {activeRecallMeta.externalRecallStatus.toUpperCase()}
+                      {activeRecallMeta.externalRecallUsed ? 'connected' : 'not available'}
                     </strong>
-                    {activeRecallMeta.externalRecallHttpStatus
-                      ? ` (HTTP ${activeRecallMeta.externalRecallHttpStatus})`
-                      : ''}
                   </p>
-                  <p className="text-[11px] text-[#9BAEC5] mt-1">
+                  <p className="text-xs text-[#9BAEC5] mt-1">
                     {activeRecallMeta.externalRecallUsed
-                      ? `${activeRecallMeta.externalRecallResultsCount} memories returned by Hindsight Cloud`
-                      : activeRecallMeta.externalError || 'External Hindsight unavailable; local fallback used'}
+                      ? `${activeRecallMeta.externalRecallResultsCount} matches returned`
+                      : 'Workspace lessons are shown separately below.'}
                   </p>
                 </div>
 
@@ -481,19 +564,16 @@ export function MemoryExplorerPage() {
                         : 'bg-amber-950/20 border-[#FBBF24]/35'
                     }`}
                   >
-                    <p className="font-mono text-[11px] text-[#F4F7FB]">
-                      External Reflect:{' '}
+                    <p className="text-sm text-[#F4F7FB]">
+                      Reflection source:{' '}
                       <strong className={reflectResult.externalReflectUsed ? 'text-[#34D399]' : 'text-[#FBBF24]'}>
-                        {reflectResult.externalReflectStatus.toUpperCase()}
+                        {reflectResult.externalReflectUsed ? 'external memory service' : 'workspace reflection'}
                       </strong>
-                      {reflectResult.externalReflectHttpStatus
-                        ? ` (HTTP ${reflectResult.externalReflectHttpStatus})`
-                        : ''}
                     </p>
-                    <p className="text-[11px] text-[#9BAEC5] mt-1">
+                    <p className="text-xs text-[#9BAEC5] mt-1">
                       {reflectResult.externalReflectUsed
-                        ? 'Synthesized by Hindsight Cloud /reflect endpoint'
-                        : reflectResult.externalReflectError || 'Using Gemini + PostgreSQL synthesis fallback'}
+                        ? 'The response was returned by the external memory service.'
+                        : 'The external reflection was unavailable; workspace data was used.'}
                     </p>
                   </div>
                 )}
@@ -504,25 +584,27 @@ export function MemoryExplorerPage() {
               <div className="lg:col-span-6 surface-recessed rounded-lg p-4 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between">
                   <p className="font-medium text-[#22D3EE]">
-                    Hindsight Cloud ({activeRecallMeta?.externalRecallResultsCount ?? 0})
+                    {typeof activeRecallMeta?.externalRecallResultsCount === 'number'
+                      ? `External memory matches (${activeRecallMeta.externalRecallResultsCount})`
+                      : 'External memory matches'}
                   </p>
-                  <span className="font-mono text-[11px] text-[#64748B]">hindsight_cloud</span>
+                  <span className="text-xs text-[#8293A8]">Separate from workspace matches</span>
                 </div>
                 {!activeRecallMeta?.externalRecallUsed ? (
                   <p className="text-[#9BAEC5]">
-                    External Hindsight recall did not execute or failed. Local matches are shown separately.
+                    External search was not confirmed. Workspace matches are shown separately.
                   </p>
                 ) : activeRecallMeta.externalResults.length === 0 ? (
                   <p className="text-[#9BAEC5]">
-                    Hindsight Cloud responded HTTP {activeRecallMeta.externalRecallHttpStatus} with 0 external matches.
+                    No matching lessons were returned by the external memory service.
                   </p>
                 ) : (
                   <div className="space-y-2 max-h-56 overflow-y-auto">
                     {activeRecallMeta.externalResults.map((item, i) => (
                       <div key={item.id ?? i} className="p-2.5 rounded-lg border border-slate-800 bg-[#111C2C] space-y-1">
-                        <div className="flex items-center justify-between font-mono text-[11px] text-[#22D3EE]">
-                          <span>{item.id ? `ID: ${item.id}` : `Result #${i + 1}`}</span>
-                          <span>{item.type ?? 'memory'}</span>
+                        <div className="flex items-center justify-between text-xs text-[#22D3EE]">
+                          <span>Lesson {i + 1}</span>
+                          <span>{item.type ?? 'lesson'}</span>
                         </div>
                         <p className="text-[#F4F7FB] leading-relaxed">{item.text}</p>
                       </div>
@@ -531,7 +613,7 @@ export function MemoryExplorerPage() {
                 )}
                 {reflectResult?.externalReflectText && (
                   <div className="pt-2 border-t border-slate-800 space-y-1">
-                    <p className="font-medium text-[#34D399]">External Cloud Reflection</p>
+                    <p className="font-medium text-[#34D399]">External memory reflection</p>
                     <p className="text-[#F4F7FB] leading-relaxed whitespace-pre-wrap">
                       {reflectResult.externalReflectText}
                     </p>
@@ -542,14 +624,12 @@ export function MemoryExplorerPage() {
               <div className="lg:col-span-6 surface-recessed rounded-lg p-4 space-y-3 text-xs">
                 <div className="flex items-center justify-between">
                   <p className="font-medium text-[#F4F7FB]">
-                    PostgreSQL Vector Fallback ({activeLocalMatches.length})
+                    Workspace matches ({activeLocalMatches.length})
                   </p>
-                  <span className="font-mono text-[11px] text-[#64748B]">
-                    postgres_gemini_vector
-                  </span>
+                  <span className="text-xs text-[#8293A8]">Organization-scoped data</span>
                 </div>
                 {activeLocalMatches.length === 0 ? (
-                  <p className="text-[#64748B]">No local vector matches exceeded threshold.</p>
+                  <p className="text-[#9BAEC5]">No similar lessons were found in this workspace.</p>
                 ) : (
                   <div className="space-y-1.5 max-h-44 overflow-y-auto">
                     {activeLocalMatches.map((m) => (
@@ -578,7 +658,7 @@ export function MemoryExplorerPage() {
 
                 {reflectResult && (
                   <div className="pt-2 border-t border-slate-800 space-y-1.5">
-                    <p className="font-medium text-[#9BAEC5]">Local Synthesis Summary</p>
+                    <p className="font-medium text-[#9BAEC5]">What may help next time</p>
                     <p className="text-[#F4F7FB] leading-relaxed">
                       {reflectResult.reflection.reflectionSummary}
                     </p>
@@ -603,20 +683,20 @@ export function MemoryExplorerPage() {
         <div className="lg:col-span-7 surface-panel rounded-xl p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Interactive Memory Graph
+              Lesson connections
             </h2>
             <div className="flex items-center gap-4 text-[11px] font-mono text-[#9BAEC5]">
               <span className="text-[#34D399]">Worked</span>
               <span className="text-[#F87171]">Failed</span>
               <span className="text-[#22D3EE]">Pattern / Org</span>
-              <span className="text-[#64748B] tabular-nums">
-                {memories.length}n · {edges.length}e
+              <span className="text-[#8293A8] tabular-nums">
+                {graphNodes.length} shown · {visibleEdgeCount} links
               </span>
             </div>
           </div>
 
           <div className="relative bg-[#070B14] border border-slate-800/80 rounded-xl overflow-hidden bg-grid-subtle">
-            <svg viewBox="0 0 580 350" className="w-full h-72 sm:h-80">
+            <svg viewBox="0 0 580 350" className="w-full h-72 sm:h-80" aria-label="Connections between saved lessons">
               <ellipse
                 cx="290"
                 cy="175"
@@ -665,9 +745,19 @@ export function MemoryExplorerPage() {
                 return (
                   <g
                     key={node.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Select lesson: ${node.title}. Outcome: ${node.outcome}`}
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedNodeId(node.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        setSelectedNodeId(node.id);
+                      }
+                    }}
                     onMouseEnter={() => setSelectedNodeId(node.id)}
-                    className="cursor-pointer"
+                    className="cursor-pointer focus:outline focus:outline-2 focus:outline-[#22D3EE]"
                   >
                     {isSelected && (
                       <circle cx={pos.x} cy={pos.y} r={24} fill={fill} fillOpacity={0.14} />
@@ -719,7 +809,7 @@ export function MemoryExplorerPage() {
 
         <div className="lg:col-span-5 surface-panel rounded-xl p-5 space-y-3">
           <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-            Memory Activity Timeline
+            Lesson search activity
           </h2>
           <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
             {retrievals.length === 0 ? (
@@ -732,7 +822,7 @@ export function MemoryExplorerPage() {
                     {r.reflectionSummary}
                   </p>
                   <p className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                    {r.storageBackend} · {r.latencyMs}ms · {formatRelativeTime(r.createdAt)}
+                    {r.storageBackend === 'hindsight_cloud' ? 'External memory' : 'Workspace memory'} · {formatRelativeTime(r.createdAt)}
                     {r.incidentId ? (
                       <>
                         {' · '}
@@ -756,7 +846,7 @@ export function MemoryExplorerPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <h2 className="font-display text-base font-semibold text-[#F4F7FB]">
-            Stored Memory Entries ({filteredMemories.length})
+            Saved lessons ({filteredMemories.length})
           </h2>
           <div className="flex items-center gap-1 p-1 bg-[#101827] border border-slate-800/80 rounded-lg overflow-x-auto max-w-full">
             {['all', 'incident', 'resolution', 'pattern', 'organizational'].map((t) => (
@@ -776,42 +866,35 @@ export function MemoryExplorerPage() {
           </div>
         </div>
 
-        {isLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-pulse">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-32 rounded-xl bg-[#111C2C]" />
-            ))}
+        {filteredMemories.length === 0 ? (
+          <div className="surface-panel rounded-xl p-8 text-center">
+            <p className="text-sm text-[#C7D2E0]">
+              {memories.length === 0
+                ? 'No lessons have been saved in this workspace yet.'
+                : 'No saved lessons match this filter.'}
+            </p>
+            <p className="text-xs text-[#8293A8] mt-1">
+              Resolve an incident or save a verified lesson to build useful history.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredMemories.map((mem) => (
               <div key={mem.id} className="surface-panel rounded-xl p-5 space-y-2.5">
                 <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="font-mono text-[#22D3EE]">
-                    #{mem.id} · {mem.memoryType}
-                    {mem.isDemo ? ' · demo' : ''}
+                  <span className="text-[#8293A8]">
+                    {mem.memoryType === 'organizational' ? 'Team guidance' : mem.memoryType}
+                    {mem.isDemo ? ' · isolated demo' : ''}
                   </span>
-                  <div className="flex items-center gap-2 font-mono text-[#9BAEC5] tabular-nums">
-                    <StatusText status={mem.outcome} />
-                    <span>·</span>
-                    <span>{mem.confidence}%</span>
-                  </div>
+                  <StatusText status={mem.outcome} />
                 </div>
                 <h3 className="text-sm font-semibold text-[#F4F7FB]">{mem.title}</h3>
                 <p className="text-xs text-[#9BAEC5] leading-relaxed">{mem.content}</p>
-                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] pt-2 border-t border-slate-800/60">
-                  <span
-                    className={
-                      mem.storageBackend === 'hindsight_cloud'
-                        ? 'text-[#34D399]'
-                        : 'text-[#FBBF24]'
-                    }
-                  >
-                    {mem.storageBackend === 'hindsight_cloud'
-                      ? `Hindsight Cloud Synced${mem.externalMemoryId ? ` (${mem.externalMemoryId})` : ''}`
-                      : 'PostgreSQL Local Fallback'}
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-slate-800/60">
+                  <span className={mem.storageBackend === 'hindsight_cloud' ? 'text-[#34D399]' : 'text-[#FBBF24]'}>
+                    {mem.storageBackend === 'hindsight_cloud' ? 'Synced externally' : 'Saved in workspace only'}
                   </span>
-                  <div className="flex items-center gap-3 text-[#64748B]">
+                  <div className="flex items-center gap-3 text-[#8293A8]">
                     {mem.sourceIncidentId && (
                       <Link
                         to={`/app/incidents/${mem.sourceIncidentId}`}

@@ -1,17 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  BrainCircuit,
-  CheckCircle2,
-  Database,
-  FileSearch,
-  GitCompare,
-  Loader2,
-  Send,
-  Sparkles,
-  Terminal,
-} from 'lucide-react';
+import { BrainCircuit, Loader2, Send, Sparkles, Terminal } from 'lucide-react';
 import {
   api,
   type HypothesisRecord,
@@ -22,18 +12,15 @@ import { PageTransition } from '../components/PageTransition.tsx';
 import { useToast } from '../components/ToastProvider.tsx';
 import { SeverityIndicator, StatusText } from '../components/StatusText.tsx';
 import { NebulaCanvas } from '../components/NebulaCanvas.tsx';
-
-const PIPELINE_STAGES = [
-  { id: 0, label: 'Analyzing logs', icon: FileSearch },
-  { id: 1, label: 'Searching memory', icon: Database },
-  { id: 2, label: 'Comparing incidents', icon: GitCompare },
-  { id: 3, label: 'Generating recommendations', icon: Sparkles },
-];
+import { useAuth } from '../context/AuthContext.tsx';
 
 export function InvestigatorWorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const { pushToast } = useToast();
+  const { profile } = useAuth();
+  const role = profile?.membership.role ?? 'member';
+  const canWrite = role === 'owner' || role === 'admin' || role === 'engineer';
 
   const { data: listData } = useQuery({
     queryKey: ['incidents'],
@@ -61,8 +48,7 @@ export function InvestigatorWorkspacePage() {
   const [chatHistory, setChatHistory] = useState<
     Array<{ role: 'user' | 'assistant'; content: string }>
   >([]);
-  const [activeStage, setActiveStage] = useState<number>(-1);
-  const [showBackdrop, setShowBackdrop] = useState(true);
+  const [showBackdrop, setShowBackdrop] = useState(false);
   const [lastRecallNote, setLastRecallNote] = useState<string | null>(null);
   const [lastRecallMeta, setLastRecallMeta] = useState<{
     externalRecallUsed: boolean;
@@ -82,11 +68,7 @@ export function InvestigatorWorkspacePage() {
 
   const investigateMutation = useMutation({
     mutationFn: () => api.investigateIncident(selectedId),
-    onMutate: () => {
-      setActiveStage(0);
-    },
     onSuccess: (res) => {
-      setActiveStage(4); // completed strictly after real server response
       setLastRecallNote(res.memoryReasoningNote || null);
       setLastRecallMeta(res.recallMeta || null);
       setRecalledList(res.recalledMemories || []);
@@ -95,23 +77,9 @@ export function InvestigatorWorkspacePage() {
       pushToast('Investigation completed with updated hypotheses.', 'success');
     },
     onError: (err) => {
-      setActiveStage(-1);
       pushToast(err instanceof Error ? err.message : 'Investigation failed.', 'error');
     },
   });
-
-  // Reflect in-flight backend stage visually while pending (never fakes completion)
-  useEffect(() => {
-    if (!investigateMutation.isPending) return;
-    const t1 = window.setTimeout(() => setActiveStage(1), 1100);
-    const t2 = window.setTimeout(() => setActiveStage(2), 2600);
-    const t3 = window.setTimeout(() => setActiveStage(3), 4500);
-    return () => {
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-    };
-  }, [investigateMutation.isPending]);
 
   const chatMutation = useMutation({
     mutationFn: (question: string) =>
@@ -152,11 +120,6 @@ export function InvestigatorWorkspacePage() {
   const retrievals = detail?.retrievals ?? [];
 
   const hasExistingResults = hypotheses.length > 0 || recommendations.length > 0;
-  const displayStage = investigateMutation.isPending
-    ? activeStage
-    : activeStage === 4 || hasExistingResults
-      ? 4
-      : -1;
 
   const isInvestigating = investigateMutation.isPending || chatMutation.isPending;
 
@@ -179,11 +142,13 @@ export function InvestigatorWorkspacePage() {
 
       {/* Header Toolbar */}
       <div className="relative z-10 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[#22D3EE]">Flagship Reasoning Workspace</p>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-[#F4F7FB] mt-0.5">
-            AI Investigation Workspace
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[#F4F7FB]">
+            AI Investigation
           </h1>
+          <p className="text-sm text-[#9BAEC5]">
+            Review evidence, possible explanations, and suggested next steps.
+          </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
@@ -195,7 +160,6 @@ export function InvestigatorWorkspacePage() {
               setRecalledList([]);
               setLastRecallNote(null);
               setLastRecallMeta(null);
-              setActiveStage(-1);
               setSearchParams({ incidentId: e.target.value });
             }}
             className="flex-1 sm:flex-none px-3 py-2 rounded-lg bg-[#101827] border border-slate-700/80 text-xs text-[#F4F7FB] max-w-xs"
@@ -211,16 +175,16 @@ export function InvestigatorWorkspacePage() {
             type="button"
             onClick={() => setShowBackdrop((v) => !v)}
             aria-pressed={showBackdrop}
-            className="px-3 py-2 rounded-lg border border-slate-700/80 hover:border-[#22D3EE]/40 bg-[#101827] text-xs font-medium text-[#9BAEC5] hover:text-[#F4F7FB] cursor-pointer whitespace-nowrap"
+            className="px-3 py-2 min-h-[40px] rounded-lg border border-slate-700/80 hover:border-[#22D3EE]/40 bg-[#101827] text-xs font-medium text-[#9BAEC5] hover:text-[#F4F7FB] whitespace-nowrap"
           >
-            {showBackdrop ? 'Field On' : 'Field Off'}
+            {showBackdrop ? 'Hide background animation' : 'Show background animation'}
           </button>
 
           <button
             type="button"
-            disabled={!selectedId || investigateMutation.isPending}
+            disabled={!canWrite || !selectedId || investigateMutation.isPending}
             onClick={() => investigateMutation.mutate()}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-sm font-semibold disabled:opacity-50 whitespace-nowrap"
           >
             {investigateMutation.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -228,50 +192,44 @@ export function InvestigatorWorkspacePage() {
               <BrainCircuit className="w-4 h-4" />
             )}
             <span>
-              {investigateMutation.isPending ? 'Investigating...' : 'Run Hindsight Investigation'}
+              {investigateMutation.isPending ? 'Investigating…' : 'Investigate incident'}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Real-State Investigation Process Stepper */}
-      <div className="relative z-10 surface-panel rounded-xl p-4 grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {PIPELINE_STAGES.map((stage) => {
-          const Icon = stage.icon;
-          const isDone = displayStage > stage.id;
-          const isActive = investigateMutation.isPending && activeStage === stage.id;
-          return (
-            <div
-              key={stage.id}
-              className={`rounded-lg px-3.5 py-2.5 flex items-center gap-2.5 border transition-colors ${
-                isDone
-                  ? 'bg-[#0A1020] border-[#34D399]/30 text-[#34D399]'
-                  : isActive
-                    ? 'bg-[#142033] border-[#22D3EE]/50 text-[#22D3EE]'
-                    : 'bg-[#070B14]/60 border-slate-800/70 text-[#64748B]'
-              }`}
-            >
-              {isActive ? (
-                <Loader2 className="w-4 h-4 shrink-0 animate-spin" />
-              ) : isDone ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <Icon className="w-4 h-4 shrink-0" />
-              )}
-              <div className="min-w-0">
-                <p className="text-xs font-medium truncate">{stage.label}</p>
-                <p className="font-mono text-[10px] opacity-80">
-                  {isDone ? 'Completed' : isActive ? 'Running' : 'Idle'}
-                </p>
-              </div>
-            </div>
-          );
-        })}
+      <div className="relative z-10 surface-panel rounded-xl p-4 flex items-start gap-3" role="status" aria-live="polite">
+        {isInvestigating ? (
+          <Loader2 className="w-4 h-4 text-[#22D3EE] animate-spin shrink-0 mt-0.5" aria-hidden="true" />
+        ) : (
+          <BrainCircuit className="w-4 h-4 text-[#22D3EE] shrink-0 mt-0.5" aria-hidden="true" />
+        )}
+        <div>
+          <p className="text-sm font-medium text-[#E8EEF6]">
+            {investigateMutation.isPending
+              ? 'Reviewing the report and searching available past lessons…'
+              : chatMutation.isPending
+                ? 'Preparing an answer from the incident and available history…'
+                : hasExistingResults
+                  ? 'Latest investigation results are ready to review.'
+                  : 'Run an investigation to compare the report with available evidence and past lessons.'}
+          </p>
+          <p className="text-xs text-[#8293A8] mt-1">
+            AI findings are suggestions. Confirm the evidence and approve any action before it is taken.
+          </p>
+        </div>
       </div>
 
-      {isLoading || !incident ? (
-        <div className="relative z-10 surface-panel rounded-xl p-10 text-center text-sm text-[#9BAEC5]">
-          Select or create an incident to begin AI investigation.
+      {isLoading ? (
+        <div className="relative z-10 surface-panel rounded-xl p-10 text-center text-sm text-[#9BAEC5]" role="status" aria-busy="true">
+          Loading incident…
+        </div>
+      ) : !incident ? (
+        <div className="relative z-10 surface-panel rounded-xl p-10 text-center space-y-3">
+          <p className="text-sm text-[#C7D2E0]">There are no incidents to investigate yet.</p>
+          <Link to="/app/incidents?create=1" className="inline-flex text-sm text-[#22D3EE] hover:text-cyan-200">
+            Report an incident
+          </Link>
         </div>
       ) : (
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -297,7 +255,7 @@ export function InvestigatorWorkspacePage() {
               <p className="text-xs text-[#9BAEC5] leading-relaxed">{incident.description}</p>
               <div className="pt-3 border-t border-slate-800/70 flex flex-wrap gap-x-5 gap-y-2 text-xs text-[#64748B]">
                 <span>
-                  Services:{' '}
+                  Affected service:{' '}
                   <strong className="font-mono text-[#F4F7FB] font-normal">
                     {incident.affectedServicesJson.join(', ') || 'None'}
                   </strong>
@@ -317,44 +275,45 @@ export function InvestigatorWorkspacePage() {
               <div className="flex items-center justify-between">
                 <h3 className="font-display text-sm font-semibold text-[#F4F7FB] inline-flex items-center gap-2">
                   <Terminal className="w-4 h-4 text-[#22D3EE]" />
-                  <span>Error Logs</span>
+                  <span>Technical evidence</span>
                 </h3>
                 <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
                   {logs.length} source{logs.length === 1 ? '' : 's'}
                 </span>
               </div>
               {logs.length === 0 ? (
-                <p className="text-xs text-[#64748B]">No raw logs ingested for this incident.</p>
+                <p className="text-sm text-[#9BAEC5]">No logs have been added to this incident.</p>
               ) : (
-                <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-                  {logs.map((l: { id: number; source: string; logLevel: string; rawContent: string }) => (
-                    <div key={l.id} className="surface-recessed rounded-lg p-3 space-y-1">
-                      <p className="font-mono text-[10px] text-[#64748B]">
-                        {l.source} · {l.logLevel}
-                      </p>
-                      <pre className="font-mono text-[11px] text-[#F4F7FB] whitespace-pre-wrap break-words leading-relaxed">
-                        {l.rawContent}
-                      </pre>
-                    </div>
-                  ))}
-                </div>
+                <details>
+                  <summary className="cursor-pointer text-sm text-[#22D3EE]">View technical logs</summary>
+                  <div className="mt-3 space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                    {logs.map((l: { id: number; source: string; logLevel: string; rawContent: string }) => (
+                      <div key={l.id} className="surface-recessed rounded-lg p-3 space-y-1">
+                        <p className="font-mono text-xs text-[#8293A8]">{l.source} · {l.logLevel}</p>
+                        <pre className="font-mono text-xs text-[#F4F7FB] whitespace-pre-wrap break-words leading-relaxed">
+                          {l.rawContent}
+                        </pre>
+                      </div>
+                    ))}
+                  </div>
+                </details>
               )}
             </div>
 
             <div className="surface-panel rounded-xl p-5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="font-display text-sm font-semibold text-[#F4F7FB]">
-                  Historical Evidence
+                  Similar past lessons
                 </h3>
                 {lastRecallMeta && (
                   <span
-                    className={`font-mono text-[11px] ${
+                    className={`text-xs ${
                       lastRecallMeta.externalRecallUsed ? 'text-[#34D399]' : 'text-[#FBBF24]'
                     }`}
                   >
                     {lastRecallMeta.externalRecallUsed
-                      ? `Hindsight Cloud (${lastRecallMeta.externalRecallResultsCount})`
-                      : `PostgreSQL Fallback (${lastRecallMeta.externalRecallStatus})`}
+                      ? `External memory · ${lastRecallMeta.externalRecallResultsCount} matches`
+                      : 'Workspace memory fallback'}
                   </span>
                 )}
               </div>
@@ -363,12 +322,15 @@ export function InvestigatorWorkspacePage() {
                   {recalledList.map((m) => (
                     <div key={m.memoryId} className="surface-recessed rounded-lg p-3 space-y-1">
                       <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-mono text-[#22D3EE]">
-                          Memory #{m.memoryId}
-                          {m.sourceIncidentId ? ` · Inc #${m.sourceIncidentId}` : ''}
+                        <span className="text-[#8293A8]">
+                          {m.sourceIncidentId ? (
+                            <Link to={`/app/incidents/${m.sourceIncidentId}`} className="text-[#22D3EE] hover:underline">
+                              From incident {m.sourceIncidentId}
+                            </Link>
+                          ) : 'Past lesson'}
                         </span>
-                        <span className="font-mono text-[#9BAEC5] tabular-nums inline-flex items-center gap-1.5">
-                          <span>{m.similarityScore}%</span>
+                        <span className="text-[#9BAEC5] tabular-nums inline-flex items-center gap-1.5">
+                          <span>{m.similarityScore}% match</span>
                           <span aria-hidden="true">·</span>
                           <StatusText status={m.outcome} />
                         </span>
@@ -390,7 +352,7 @@ export function InvestigatorWorkspacePage() {
                 </div>
               ) : (
                 <p className="text-xs text-[#64748B]">
-                  Run investigation to retrieve supporting historical incidents from Hindsight.
+                  Run an investigation to look for related incidents and lessons.
                 </p>
               )}
             </div>
@@ -413,14 +375,17 @@ export function InvestigatorWorkspacePage() {
               </div>
             )}
 
-            {/* Root Cause Hypotheses */}
+            {/* AI findings */}
             <div className="surface-panel rounded-xl p-5 space-y-4">
               <h3 className="font-display text-sm font-semibold text-[#F4F7FB]">
-                Root Cause Hypotheses
+                What we discovered
               </h3>
+              <p className="text-xs text-[#9BAEC5]">
+                These are AI-generated possibilities, not confirmed causes. Compare each one with the evidence below.
+              </p>
               {hypotheses.length === 0 ? (
-                <p className="text-xs text-[#64748B]">
-                  No hypotheses yet. Click &ldquo;Run Hindsight Investigation&rdquo; above.
+                <p className="text-sm text-[#9BAEC5]">
+                  No investigation findings are available yet.
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -430,21 +395,36 @@ export function InvestigatorWorkspacePage() {
                         <h4 className="text-sm font-semibold text-[#F4F7FB]">
                           #{h.rank}. {h.title}
                         </h4>
-                        <span className="font-mono text-xs text-[#22D3EE] tabular-nums shrink-0">
-                          {h.confidence}%
+                        <span className="text-xs text-[#22D3EE] tabular-nums shrink-0">
+                          AI confidence: {h.confidence}%
                         </span>
                       </div>
                       <div className="h-1.5 rounded-full bg-slate-800/90 overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#22D3EE]"
-                          style={{ width: `${Math.max(5, Math.min(100, h.confidence))}%` }}
+                          style={{ width: `${Math.max(0, Math.min(100, h.confidence))}%` }}
                         />
                       </div>
                       <p className="text-xs text-[#9BAEC5] leading-relaxed">{h.explanation}</p>
+                      {h.supportingEvidenceJson.length > 0 && (
+                        <div className="pt-2 border-t border-slate-800/70 space-y-1">
+                          <p className="text-xs font-medium text-[#D5DEE9]">Evidence supporting this finding</p>
+                          <ul className="list-disc list-inside space-y-1 text-xs text-[#9BAEC5]">
+                            {h.supportingEvidenceJson.map((evidence, index) => (
+                              <li key={`${h.id}-evidence-${index}`}>{evidence}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {h.uncertaintyNote && (
                         <p className="text-xs text-[#FBBF24]">
-                          Uncertainty: {h.uncertaintyNote}
+                          What remains uncertain: {h.uncertaintyNote}
                         </p>
+                      )}
+                      {h.supportingMemoryIdsJson.length > 0 && (
+                        <Link to="/app/lessons" className="inline-flex text-xs text-[#22D3EE] hover:text-cyan-200">
+                          Review related past lessons
+                        </Link>
                       )}
                     </div>
                   ))}
@@ -452,13 +432,16 @@ export function InvestigatorWorkspacePage() {
               )}
             </div>
 
-            {/* Remediation Recommendations */}
+            {/* Recommendations */}
             <div className="surface-panel rounded-xl p-5 space-y-4">
               <h3 className="font-display text-sm font-semibold text-[#F4F7FB]">
-                Remediation Recommendations
+                Recommended next steps
               </h3>
+              <p className="text-xs text-[#9BAEC5]">
+                Suggestions are not carried out automatically. A team member must approve an action first.
+              </p>
               {recommendations.length === 0 ? (
-                <p className="text-xs text-[#64748B]">No recommendations generated yet.</p>
+                <p className="text-sm text-[#9BAEC5]">No suggested actions are available yet.</p>
               ) : (
                 <div className="space-y-3">
                   {recommendations.map((rec) => (
@@ -466,28 +449,30 @@ export function InvestigatorWorkspacePage() {
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div>
                           <h4 className="text-sm font-semibold text-[#F4F7FB]">{rec.title}</h4>
-                          <p className="text-xs text-[#64748B] mt-0.5">
-                            Risk: {rec.riskLevel} · Confidence: {rec.confidence}% ·{' '}
+                          <p className="text-xs text-[#8293A8] mt-0.5">
+                            Risk: {rec.riskLevel} · AI confidence: {rec.confidence}% ·{' '}
                             <StatusText status={rec.approvalStatus} />
                           </p>
                         </div>
-                        {rec.approvalStatus === 'pending_approval' && (
+                        {canWrite && rec.approvalStatus === 'pending_approval' && (
                           <div className="flex gap-2">
                             <button
                               type="button"
                               onClick={() =>
                                 approveMutation.mutate({ recId: rec.id, decision: 'approved' })
                               }
-                              className="px-3 py-1.5 rounded-lg bg-[#34D399]/15 border border-[#34D399]/40 text-[#34D399] hover:bg-[#34D399]/25 text-xs font-medium cursor-pointer"
+                              disabled={approveMutation.isPending}
+                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#34D399]/15 border border-[#34D399]/40 text-[#34D399] hover:bg-[#34D399]/25 text-xs font-medium disabled:opacity-50"
                             >
-                              Approve
+                              Approve action
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 approveMutation.mutate({ recId: rec.id, decision: 'rejected' })
                               }
-                              className="px-3 py-1.5 rounded-lg bg-[#F87171]/10 border border-[#F87171]/35 text-[#F87171] hover:bg-[#F87171]/20 text-xs font-medium cursor-pointer"
+                              disabled={approveMutation.isPending}
+                              className="min-h-[40px] px-3 py-1.5 rounded-lg bg-[#F87171]/10 border border-[#F87171]/35 text-[#F87171] hover:bg-[#F87171]/20 text-xs font-medium disabled:opacity-50"
                             >
                               Reject
                             </button>
@@ -502,23 +487,25 @@ export function InvestigatorWorkspacePage() {
                       <p className="text-[11px] text-[#64748B] pt-1 border-t border-slate-800/70">
                         Rollback: <span className="text-[#9BAEC5]">{rec.rollbackInstructions}</span>
                       </p>
+                      {!canWrite && rec.approvalStatus === 'pending_approval' && (
+                        <p className="text-xs text-[#8293A8]">An engineer or admin must approve this action.</p>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Conversational Investigator */}
+            {/* Follow-up questions */}
             <div className="surface-panel rounded-xl p-5 space-y-4">
               <h3 className="font-display text-sm font-semibold text-[#F4F7FB]">
-                Follow-Up Investigator Query
+                Ask a follow-up question
               </h3>
 
               <div className="space-y-3 max-h-64 overflow-y-auto pr-1">
                 {chatHistory.length === 0 ? (
                   <p className="text-xs text-[#64748B]">
-                    Ask follow-up questions about error signatures, blast radius, or historical
-                    fixes in Hindsight.
+                    Ask about the evidence, possible customer impact, or similar past lessons.
                   </p>
                 ) : (
                   chatHistory.map((msg, i) => (
@@ -531,7 +518,7 @@ export function InvestigatorWorkspacePage() {
                       }`}
                     >
                       <p className="text-[10px] font-mono text-[#64748B] mb-1">
-                        {msg.role === 'user' ? 'Engineer' : 'Incident Intelligence AI'}
+                        {msg.role === 'user' ? 'You' : 'Incident Intelligence AI'}
                       </p>
                       <p className="whitespace-pre-wrap text-[#F4F7FB]">{msg.content}</p>
                     </div>
@@ -550,7 +537,7 @@ export function InvestigatorWorkspacePage() {
                 <input
                   value={chatInput}
                   onChange={(e) => setChatInput(e.target.value)}
-                  placeholder="Ask about historical matches, safe diagnostics, or rollback impact..."
+                  placeholder="Ask about the evidence or a possible next step…"
                   className="flex-1 px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB] focus:outline-none focus:border-[#22D3EE]"
                 />
                 <button

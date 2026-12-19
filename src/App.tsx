@@ -56,8 +56,17 @@ export default function App() {
                 <Route path="incidents" element={<IncidentsPage />} />
                 <Route path="incidents/:id" element={<IncidentDetailPage />} />
                 <Route path="investigator" element={<InvestigatorWorkspacePage />} />
+                <Route path="investigation" element={<InvestigatorWorkspacePage />} />
                 <Route
                   path="memory"
+                  element={
+                    <Suspense fallback={<RouteSkeleton />}>
+                      <MemoryExplorerPage />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="lessons"
                   element={
                     <Suspense fallback={<RouteSkeleton />}>
                       <MemoryExplorerPage />
@@ -68,6 +77,14 @@ export default function App() {
                 <Route path="runbooks" element={<RunbooksPage />} />
                 <Route
                   path="analytics"
+                  element={
+                    <Suspense fallback={<RouteSkeleton />}>
+                      <AnalyticsPage />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="reports"
                   element={
                     <Suspense fallback={<RouteSkeleton />}>
                       <AnalyticsPage />

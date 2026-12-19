@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import {
   Area,
   AreaChart,
@@ -12,9 +12,10 @@ import {
   YAxis,
 } from 'recharts';
 import { Activity, Brain, Clock, ShieldCheck, Layers } from 'lucide-react';
-import { api } from '../lib/api.ts';
+import { api, type IncidentRecord, type HypothesisRecord, type RecommendationRecord } from '../lib/api.ts';
 import { PageTransition } from '../components/PageTransition.tsx';
-import { StatusText } from '../components/StatusText.tsx';
+import { SeverityIndicator, StatusText, formatRelativeTime } from '../components/StatusText.tsx';
+import { Link } from 'react-router-dom';
 
 interface AnalyticsResponse {
   severityCounts: Array<{ severity: string; count: number }>;
@@ -67,13 +68,37 @@ function AnalyticsSkeleton() {
 }
 
 export function AnalyticsPage() {
-  const { data, isLoading } = useQuery<AnalyticsResponse>({
+  const { data, isLoading, error, refetch } = useQuery<AnalyticsResponse>({
     queryKey: ['analytics'],
     queryFn: api.getAnalyticsOverview,
   });
+  const incidentsQuery = useQuery({
+    queryKey: ['incidents'],
+    queryFn: api.getIncidents,
+    staleTime: 15_000,
+  });
+  const recentIncidents = [...(incidentsQuery.data?.incidents ?? [])]
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 5);
+  const investigationQueries = useQueries({
+    queries: recentIncidents.map((incident) => ({
+      queryKey: ['incident', incident.id],
+      queryFn: () => api.getIncidentDetail(incident.id),
+    })),
+  });
 
-  if (isLoading || !data) {
+  if (isLoading) {
     return <AnalyticsSkeleton />;
+  }
+  if (error || !data) {
+    return (
+      <div className="p-5 rounded-xl bg-red-950/30 border border-red-500/35 text-sm text-red-200" role="alert">
+        {error instanceof Error ? error.message : 'Reports could not be loaded.'}
+        <button type="button" onClick={() => void refetch()} className="ml-3 text-[#22D3EE] underline underline-offset-2">
+          Try again
+        </button>
+      </div>
+    );
   }
 
   const totalIncidents = (data.severityCounts ?? []).reduce((sum, s) => sum + s.count, 0);
@@ -96,11 +121,11 @@ export function AnalyticsPage() {
   return (
     <PageTransition className="space-y-8">
       <div>
-        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7FB]">
-          Reliability &amp; Learning Analytics
+        <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F7FB]">
+          Reports
         </h1>
         <p className="text-sm text-[#9BAEC5] mt-1">
-          Operational metrics computed directly from non-demo PostgreSQL incidents and Hindsight outcomes
+          Incident trends, resolution outcomes, and service reliability from your workspace data.
         </p>
       </div>
 
@@ -108,53 +133,53 @@ export function AnalyticsPage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="surface-panel rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-xs text-[#9BAEC5]">
-            <span>Tracked Incidents</span>
+            <span>Incidents reported</span>
             <Activity className="w-4 h-4 text-[#22D3EE]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#F4F7FB] tabular-nums">
             {totalIncidents}
           </p>
           <p className="font-mono text-[11px] text-[#64748B]">
-            {(data.serviceReliability ?? []).length} services monitored
+            {(data.serviceReliability ?? []).length} services tracked
           </p>
         </div>
 
         <div className="surface-panel rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-xs text-[#9BAEC5]">
-            <span>Average MTTR</span>
+            <span>Average time to resolve</span>
             <Clock className="w-4 h-4 text-[#2DD4BF]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#F4F7FB] tabular-nums">
             {avgMttr > 0 ? `${avgMttr}m` : '—'}
           </p>
           <p className="font-mono text-[11px] text-[#64748B]">
-            {resolvedWithMttr.length} resolved w/ timing
+            {resolvedWithMttr.length} resolved incidents with timing
           </p>
         </div>
 
         <div className="surface-panel rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-xs text-[#9BAEC5]">
-            <span>Fix Success Rate</span>
+            <span>Successful outcomes</span>
             <ShieldCheck className="w-4 h-4 text-[#34D399]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#F4F7FB] tabular-nums">
             {successRate !== null ? `${successRate}%` : '—'}
           </p>
           <p className="font-mono text-[11px] text-[#64748B]">
-            {workedCount} of {totalOutcomes} attempts worked
+            {workedCount} of {totalOutcomes} recorded attempts worked
           </p>
         </div>
 
         <div className="surface-panel rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between text-xs text-[#9BAEC5]">
-            <span>Retained Memories</span>
+            <span>Lessons saved</span>
             <Brain className="w-4 h-4 text-[#3B82F6]" />
           </div>
           <p className="font-display text-2xl font-bold text-[#F4F7FB] tabular-nums">
             {data.totalMemories ?? 0}
           </p>
           <p className="font-mono text-[11px] text-[#64748B]">
-            {(data.categoryDistribution ?? []).length} incident categories
+            {(data.categoryDistribution ?? []).length} categories represented
           </p>
         </div>
       </div>
@@ -165,12 +190,16 @@ export function AnalyticsPage() {
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-                MTTR Trend Across Incidents
+                Time to resolve
               </h2>
-              <p className="text-xs text-[#64748B] mt-0.5">Recovery duration in minutes</p>
+              <p className="text-xs text-[#64748B] mt-0.5">Resolution duration in minutes</p>
             </div>
-            <span className="font-mono text-[11px] text-[#22D3EE]">Live DB</span>
           </div>
+          {(data.timelineTrend ?? []).length === 0 ? (
+            <div className="h-64 flex items-center justify-center text-sm text-[#8293A8] text-center">
+              Resolution timing will appear after incidents are resolved.
+            </div>
+          ) : (
           <div className="h-64 min-h-[256px]">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
               <AreaChart data={data.timelineTrend ?? []}>
@@ -203,15 +232,21 @@ export function AnalyticsPage() {
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          )}
         </div>
 
         <div className="surface-panel rounded-xl p-6 space-y-4">
           <div>
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Severity Distribution
+              Incidents by severity
             </h2>
             <p className="text-xs text-[#64748B] mt-0.5">Active &amp; resolved incident counts by priority</p>
           </div>
+          {(data.severityCounts ?? []).length === 0 ? (
+            <div className="h-64 flex items-center justify-center text-sm text-[#8293A8] text-center">
+              Severity details will appear when incidents are reported.
+            </div>
+          ) : (
           <div className="h-64 min-h-[256px]">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
               <BarChart data={data.severityCounts ?? []}>
@@ -250,6 +285,7 @@ export function AnalyticsPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
         </div>
       </div>
 
@@ -258,12 +294,17 @@ export function AnalyticsPage() {
         <div className="lg:col-span-7 surface-panel rounded-xl p-6 space-y-4">
           <div>
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Resolution Attempt Outcomes
+              Recorded resolution outcomes
             </h2>
             <p className="text-xs text-[#64748B] mt-0.5">
-              Verified engineer outcomes fed back into Hindsight learning
+              Outcomes recorded by your team
             </p>
           </div>
+          {(data.outcomeStats ?? []).length === 0 ? (
+            <div className="h-56 flex items-center justify-center text-sm text-[#8293A8] text-center">
+              Resolution outcomes will appear after your team records them.
+            </div>
+          ) : (
           <div className="h-56 min-h-[224px]">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
               <BarChart data={data.outcomeStats ?? []} layout="vertical">
@@ -290,15 +331,16 @@ export function AnalyticsPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
+          )}
         </div>
 
         <div className="lg:col-span-5 surface-panel rounded-xl p-6 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-                Category Breakdown
+                Incidents by category
               </h2>
-              <p className="text-xs text-[#64748B] mt-0.5">Recurring failure domains</p>
+              <p className="text-xs text-[#64748B] mt-0.5">Share of reported incidents</p>
             </div>
             <Layers className="w-4 h-4 text-[#64748B]" />
           </div>
@@ -319,7 +361,7 @@ export function AnalyticsPage() {
                     <div className="h-1.5 rounded-full bg-[#070B14] overflow-hidden">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-[#22D3EE] to-[#3B82F6]"
-                        style={{ width: `${Math.max(pct, 6)}%` }}
+                        style={{ width: `${pct}%` }}
                       />
                     </div>
                   </div>
@@ -334,7 +376,7 @@ export function AnalyticsPage() {
       <div className="surface-panel rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-800/80">
           <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-            Service Reliability Breakdown
+            Service overview
           </h2>
         </div>
         <div className="overflow-x-auto">
@@ -346,11 +388,17 @@ export function AnalyticsPage() {
                 <th className="py-3 px-6 font-medium">Health</th>
                 <th className="py-3 px-6 font-medium">Incident Load</th>
                 <th className="py-3 px-6 font-medium text-right">Incidents</th>
-                <th className="py-3 px-6 font-medium text-right">Avg MTTR</th>
+                <th className="py-3 px-6 font-medium text-right">Avg. time to resolve</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {(data.serviceReliability ?? []).map((row) => {
+              {(data.serviceReliability ?? []).length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-6 py-8 text-center text-sm text-[#8293A8]">
+                    Service data will appear when services are added to this workspace.
+                  </td>
+                </tr>
+              ) : (data.serviceReliability ?? []).map((row) => {
                 const loadPct = Math.round((row.incidentsCount / maxServiceIncidents) * 100);
                 return (
                   <tr key={row.service} className="hover:bg-[#142033]/40 transition-colors">
@@ -363,7 +411,7 @@ export function AnalyticsPage() {
                       <div className="h-1.5 rounded-full bg-[#070B14] overflow-hidden">
                         <div
                           className="h-full rounded-full bg-[#22D3EE]"
-                          style={{ width: row.incidentsCount > 0 ? `${Math.max(loadPct, 8)}%` : '0%' }}
+                          style={{ width: `${loadPct}%` }}
                         />
                       </div>
                     </td>
@@ -380,6 +428,73 @@ export function AnalyticsPage() {
           </table>
         </div>
       </div>
+
+      <section className="surface-panel rounded-xl overflow-hidden" aria-labelledby="investigation-summaries-heading">
+        <div className="px-5 py-4 border-b border-slate-800/80">
+          <h2 id="investigation-summaries-heading" className="font-display text-base font-semibold text-[#F4F7FB]">
+            Recent investigation summaries
+          </h2>
+          <p className="text-xs text-[#8293A8] mt-1">
+            AI hypotheses are possibilities, not confirmed causes. Resolutions below reflect outcomes recorded by your team.
+          </p>
+        </div>
+        {incidentsQuery.isLoading ? (
+          <p className="px-5 py-6 text-sm text-[#8293A8]" role="status">Loading recent incidents…</p>
+        ) : incidentsQuery.isError ? (
+          <p className="px-5 py-6 text-sm text-[#8293A8]">Recent incident summaries are temporarily unavailable.</p>
+        ) : recentIncidents.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-[#8293A8]">No incidents have been reported yet.</p>
+        ) : (
+          <div className="divide-y divide-slate-800/60">
+            {recentIncidents.map((incident: IncidentRecord, index: number) => {
+              const detail = investigationQueries[index]?.data as
+                | {
+                    hypotheses?: HypothesisRecord[];
+                    recommendations?: RecommendationRecord[];
+                  }
+                | undefined;
+              const hypothesis = detail?.hypotheses?.[0];
+              const recommendation = detail?.recommendations?.[0];
+              return (
+                <article key={incident.id} className="px-5 py-4 space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <Link to={`/app/incidents/${incident.id}`} className="text-sm font-medium text-[#F4F7FB] hover:text-[#22D3EE]">
+                      {incident.title}
+                    </Link>
+                    <div className="flex items-center gap-3 text-xs">
+                      <SeverityIndicator severity={incident.severity} />
+                      <StatusText status={incident.status} />
+                      <span className="text-[#8293A8]">{formatRelativeTime(incident.createdAt)}</span>
+                    </div>
+                  </div>
+                  {hypothesis ? (
+                    <div className="text-sm text-[#C7D2E0]">
+                      <span className="text-[#22D3EE]">AI hypothesis · </span>
+                      {hypothesis.explanation}
+                      {hypothesis.uncertaintyNote && (
+                        <p className="text-xs text-amber-200 mt-1">Uncertainty: {hypothesis.uncertaintyNote}</p>
+                      )}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-[#8293A8]">No investigation summary is stored for this incident yet.</p>
+                  )}
+                  {recommendation && (
+                    <p className="text-xs text-[#9BAEC5]">
+                      Suggested next step · {recommendation.summary} · {recommendation.approvalStatus.replace(/_/g, ' ')}
+                    </p>
+                  )}
+                  {incident.status === 'resolved' && incident.finalOutcome && (
+                    <p className="text-xs text-[#9BAEC5]">
+                      Recorded resolution · {incident.finalOutcome}
+                      {incident.recoveryMinutes ? ` · ${incident.recoveryMinutes} minutes` : ''}
+                    </p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </PageTransition>
   );
 }

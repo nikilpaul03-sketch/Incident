@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Edit3, History, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { api } from '../lib/api.ts';
@@ -17,6 +18,51 @@ interface RunbookRow {
   usageCount: number;
   tagsJson?: string[];
   updatedAt?: string;
+}
+
+function RunbookInstructions({ content }: { content: string }) {
+  const lines = content.split(/\r?\n/);
+  const blocks: Array<
+    | { type: 'heading'; text: string }
+    | { type: 'paragraph'; text: string }
+    | { type: 'ordered' | 'unordered'; items: string[] }
+  > = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    const heading = line.match(/^#{1,6}\s+(.+)$/);
+    const listItem = line.match(/^(?:[-*]\s+|\d+[.)]\s+)(.+)$/);
+    if (heading) {
+      blocks.push({ type: 'heading', text: heading[1] });
+    } else if (listItem) {
+      const type = /^\d+[.)]\s+/.test(line) ? 'ordered' : 'unordered';
+      const lastBlock = blocks[blocks.length - 1];
+      if (lastBlock?.type === type) lastBlock.items.push(listItem[1]);
+      else blocks.push({ type, items: [listItem[1]] });
+    } else {
+      blocks.push({ type: 'paragraph', text: line });
+    }
+  }
+
+  return (
+    <div className="space-y-3 text-sm text-[#D5DEE9] leading-relaxed">
+      {blocks.map((block, index) => {
+        if (block.type === 'heading') {
+          return <h3 key={index} className="font-display font-semibold text-[#F4F7FB]">{block.text}</h3>;
+        }
+        if (block.type === 'paragraph') {
+          return <p key={index} className="whitespace-pre-wrap">{block.text}</p>;
+        }
+        const List = block.type === 'ordered' ? 'ol' : 'ul';
+        return (
+          <List key={index} className={`${block.type === 'ordered' ? 'list-decimal' : 'list-disc'} pl-5 space-y-2`}>
+            {block.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}
+          </List>
+        );
+      })}
+    </div>
+  );
 }
 
 function fileToBase64(file: File): Promise<string> {
@@ -58,6 +104,11 @@ export function RunbooksPage() {
     queryKey: ['runbooks'],
     queryFn: api.getRunbooks,
   });
+  const incidentsQuery = useQuery({
+    queryKey: ['incidents'],
+    queryFn: api.getIncidents,
+    staleTime: 15_000,
+  });
 
   const runbooks: RunbookRow[] = data?.runbooks ?? [];
 
@@ -73,6 +124,19 @@ export function RunbooksPage() {
 
   const activeRunbook =
     filtered.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
+  const relatedIncidents = activeRunbook
+    ? (incidentsQuery.data?.incidents ?? []).filter((incident) => {
+        const runbookTerms = [
+          activeRunbook.category,
+          ...(activeRunbook.tagsJson ?? []),
+        ].map((term) => term.trim().toLowerCase()).filter(Boolean);
+        const incidentTerms = [
+          incident.category,
+          ...incident.affectedServicesJson,
+        ].map((term) => term.trim().toLowerCase()).filter(Boolean);
+        return runbookTerms.some((term) => incidentTerms.includes(term));
+      })
+    : [];
 
   const { data: versionsData } = useQuery({
     queryKey: ['runbook-versions', activeRunbook?.id],
@@ -96,7 +160,7 @@ export function RunbooksPage() {
       setTitle('');
       setSummary('');
       setContentMarkdown('');
-      pushToast('Runbook created and synchronized with Hindsight memory.', 'success');
+      pushToast('Runbook saved.', 'success');
       if (res?.runbook?.id) setSelectedId(res.runbook.id);
     },
     onError: (err) => pushToast(err instanceof Error ? err.message : 'Create failed.', 'error'),
@@ -127,7 +191,7 @@ export function RunbooksPage() {
       queryClient.invalidateQueries({ queryKey: ['runbooks'] });
       setConfirmDelete(false);
       setSelectedId(null);
-      pushToast('Runbook archived (soft-deleted) and audit-logged.', 'success');
+      pushToast('Runbook archived.', 'success');
     },
     onError: (err) => pushToast(err instanceof Error ? err.message : 'Delete failed.', 'error'),
   });
@@ -164,11 +228,11 @@ export function RunbooksPage() {
     <PageTransition className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7FB]">
-            Runbook Intelligence
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F7FB]">
+            Runbooks
           </h1>
           <p className="text-sm text-[#9BAEC5] mt-1">
-            Searchable, versioned remediation procedures synchronized with Organizational Hindsight Memory
+            Practical instructions your team can use during an incident.
           </p>
         </div>
 
@@ -194,7 +258,7 @@ export function RunbooksPage() {
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-700/80 hover:border-[#22D3EE]/50 text-[#F4F7FB] text-xs font-medium cursor-pointer disabled:opacity-50 transition-colors"
             >
               <Upload className="w-3.5 h-3.5 text-[#22D3EE]" />
-              <span>{uploadMutation.isPending ? 'Validating...' : 'Upload .md / .txt'}</span>
+              <span>{uploadMutation.isPending ? 'Checking file…' : 'Upload instructions'}</span>
             </button>
             <button
               type="button"
@@ -208,7 +272,7 @@ export function RunbooksPage() {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-[#2DD4BF] text-[#070B14] text-xs font-semibold cursor-pointer transition-colors"
             >
               <Plus className="w-4 h-4" />
-              <span>New Runbook</span>
+              <span>New runbook</span>
             </button>
           </div>
         )}
@@ -219,7 +283,8 @@ export function RunbooksPage() {
         <input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search runbooks by service, error, or category..."
+          aria-label="Search runbooks"
+          placeholder="Search by title, service, or purpose…"
           className="w-full pl-9 pr-3 py-2.5 rounded-lg bg-[#0A1020] border border-slate-800 text-xs text-[#F4F7FB] placeholder:text-[#64748B] focus:outline-none focus:border-[#22D3EE]"
         />
       </div>
@@ -268,10 +333,10 @@ export function RunbooksPage() {
                       {rb.title}
                     </h2>
                     <p className="text-xs text-[#9BAEC5] mt-1 line-clamp-2">{rb.summary}</p>
-                    <div className="h-1 rounded-full bg-[#070B14] overflow-hidden mt-3">
+                    <div className="h-1 rounded-full bg-[#070B14] overflow-hidden mt-3" aria-hidden="true">
                       <div
                         className="h-full rounded-full bg-gradient-to-r from-[#22D3EE] to-[#34D399]"
-                        style={{ width: `${Math.max(score, 4)}%` }}
+                        style={{ width: `${score}%` }}
                       />
                     </div>
                   </button>
@@ -290,13 +355,16 @@ export function RunbooksPage() {
                       <span>{activeRunbook.category}</span>
                       <span className="text-[#64748B]">·</span>
                       <span className="text-[#34D399] tabular-nums">
-                        {activeRunbook.effectivenessScore}% effectiveness
+                        {activeRunbook.effectivenessScore}% reported effectiveness
                       </span>
                     </div>
                     <h2 className="font-display text-xl font-bold text-[#F4F7FB]">
                       {activeRunbook.title}
                     </h2>
-                    <p className="text-sm text-[#9BAEC5]">{activeRunbook.summary}</p>
+                    <div>
+                      <p className="text-xs font-medium text-[#8293A8] mb-1">Purpose</p>
+                      <p className="text-sm text-[#C7D2E0] leading-relaxed">{activeRunbook.summary}</p>
+                    </div>
                     <div className="pt-1.5 flex items-center gap-3">
                       <div className="h-1.5 flex-1 max-w-xs rounded-full bg-[#070B14] overflow-hidden">
                         <div
@@ -307,7 +375,7 @@ export function RunbooksPage() {
                         />
                       </div>
                       <span className="font-mono text-[11px] text-[#64748B] tabular-nums">
-                        {activeRunbook.usageCount} executions
+                        {activeRunbook.usageCount} recorded uses
                       </span>
                     </div>
                   </div>
@@ -355,9 +423,53 @@ export function RunbooksPage() {
                   </div>
                 </div>
 
-                <pre className="text-xs font-mono text-[#F4F7FB] whitespace-pre-wrap leading-relaxed surface-recessed rounded-lg p-5 overflow-x-auto">
-                  {activeRunbook.contentMarkdown}
-                </pre>
+                <section aria-labelledby="runbook-instructions-heading" className="space-y-3">
+                  <h3 id="runbook-instructions-heading" className="text-sm font-semibold text-[#F4F7FB]">
+                    Step-by-step instructions
+                  </h3>
+                  <div className="surface-recessed rounded-lg p-5">
+                    <RunbookInstructions content={activeRunbook.contentMarkdown} />
+                  </div>
+                </section>
+
+                <div className="surface-recessed rounded-lg p-4 space-y-1">
+                  <h3 className="text-sm font-semibold text-[#F4F7FB]">Approval requirements</h3>
+                  <p className="text-sm text-[#9BAEC5]">
+                    No runbook-specific approval setting is stored. Follow your team’s approval process before making production changes.
+                  </p>
+                </div>
+
+                <section aria-labelledby="related-incidents-heading" className="surface-recessed rounded-lg p-4 space-y-3">
+                  <div>
+                    <h3 id="related-incidents-heading" className="text-sm font-semibold text-[#F4F7FB]">
+                      Related incidents
+                    </h3>
+                    <p className="text-xs text-[#8293A8] mt-1">
+                      Matched by this runbook’s category or service tags.
+                    </p>
+                  </div>
+                  {incidentsQuery.isLoading ? (
+                    <p className="text-sm text-[#8293A8]" role="status">Loading incident matches…</p>
+                  ) : incidentsQuery.isError ? (
+                    <p className="text-sm text-[#8293A8]">Incident matches are temporarily unavailable.</p>
+                  ) : relatedIncidents.length === 0 ? (
+                    <p className="text-sm text-[#8293A8]">No incidents match this runbook’s category or service tags.</p>
+                  ) : (
+                    <ul className="space-y-2">
+                      {relatedIncidents.slice(0, 5).map((incident) => (
+                        <li key={incident.id}>
+                          <Link
+                            to={`/app/incidents/${incident.id}`}
+                            className="flex items-center justify-between gap-3 text-sm text-[#D5DEE9] hover:text-[#22D3EE]"
+                          >
+                            <span className="truncate">{incident.title}</span>
+                            <span className="shrink-0 text-xs text-[#8293A8]">{incident.incidentKey} · {incident.status}</span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
 
                 {showVersions && (
                   <div className="surface-recessed rounded-lg p-4 space-y-2.5">
@@ -486,7 +598,7 @@ export function RunbooksPage() {
                       : 'Save New Version'
                     : createMutation.isPending
                       ? 'Saving...'
-                      : 'Save & Retain to Hindsight'}
+                      : 'Save runbook'}
                 </button>
               </div>
             </form>

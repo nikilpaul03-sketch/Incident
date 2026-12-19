@@ -198,13 +198,12 @@ export function IncidentDetailPage() {
     onSuccess: (res) => {
       const conf = res.memoryConfirmation;
       if (conf?.externalSynced) {
-        const opId = conf.externalResponse?.operationId ?? conf.memory?.externalMemoryId;
         setMemoryConfirmMsg(
-          `Hindsight Cloud retain confirmed: Memory #${conf.memory?.id}${opId ? ` · Operation ID: ${opId}` : ''}`,
+          `Saved to Past Lessons and synced with the external memory service (lesson #${conf.memory?.id}).`,
         );
       } else {
         setMemoryConfirmMsg(
-          `Saved to PostgreSQL fallback only (#${conf?.memory?.id}). External Hindsight status: ${conf?.externalStatus ?? 'unavailable'}${conf?.externalError ? ` (${conf.externalError})` : ''}`,
+          `Saved to workspace Past Lessons (lesson #${conf?.memory?.id}). External memory sync was not confirmed.`,
         );
       }
       queryClient.invalidateQueries({ queryKey: ['incident', incidentId] });
@@ -288,7 +287,7 @@ export function IncidentDetailPage() {
               {incident.affectedServicesJson.join(', ') || 'Unspecified service'}
             </span>
           </div>
-          <h1 className="font-display text-2xl font-bold text-[#F4F7FB]">{incident.title}</h1>
+          <h1 id="incident-overview" className="font-display text-2xl font-semibold text-[#F4F7FB]">{incident.title}</h1>
           <p className="text-sm text-[#9BAEC5] max-w-3xl leading-relaxed">
             {incident.description}
           </p>
@@ -363,16 +362,16 @@ export function IncidentDetailPage() {
             >
               <BrainCircuit className="w-4 h-4" />
               <span>
-                {investigateMutation.isPending ? 'Investigating...' : 'Run AI Investigation'}
+                {investigateMutation.isPending ? 'Investigating…' : 'Run AI Investigation'}
               </span>
             </button>
           )}
 
           <Link
-            to={`/app/investigator?incidentId=${incident.id}`}
+            to={`/app/investigation?incidentId=${incident.id}`}
             className="px-3.5 py-2 rounded-lg border border-slate-700/80 hover:border-[#22D3EE]/40 text-xs font-medium text-[#F4F7FB]"
           >
-            Split-Screen Workspace
+            Open investigation
           </Link>
 
           {canDelete && (confirmDelete ? (
@@ -406,15 +405,32 @@ export function IncidentDetailPage() {
         </div>
       </div>
 
+      <nav aria-label="Incident sections" className="flex gap-2 overflow-x-auto pb-1">
+        {[
+          ['incident-overview', 'Overview'],
+          ['incident-investigation', 'AI investigation'],
+          ['incident-evidence', 'Evidence'],
+          ['incident-resolution', 'Resolution'],
+        ].map(([target, label]) => (
+          <a
+            key={target}
+            href={`#${target}`}
+            className="shrink-0 rounded-full border border-slate-700/80 px-3 py-2 text-sm text-[#C7D2E0] hover:border-[#22D3EE]/50 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#22D3EE]"
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
+
       {/* Main Split Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Error Logs + Timeline */}
         <div className="lg:col-span-5 space-y-5">
-          <div className="surface-panel rounded-xl p-5 space-y-4">
+          <div id="incident-evidence" className="surface-panel rounded-xl p-5 space-y-4 scroll-mt-20">
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-sm font-semibold text-[#F4F7FB] inline-flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-[#22D3EE]" />
-                <span>Log Viewer</span>
+                <span>Evidence and logs</span>
               </h2>
               {logs.length > 0 && (
                 <button
@@ -448,33 +464,38 @@ export function IncidentDetailPage() {
               </div>
             )}
 
-            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-              {logs.length === 0 ? (
-                <p className="text-xs text-[#64748B]">No logs attached yet.</p>
-              ) : (
-                logs.map((l: { id: number; source: string; logLevel: string; rawContent: string; ingestedAt: string }) => (
-                  <div key={l.id} className="surface-recessed rounded-lg p-3 space-y-2">
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#64748B]">
-                      <span>{l.source} · {l.logLevel}</span>
-                      <div className="flex items-center gap-2">
-                        <span>{formatRelativeTime(l.ingestedAt)}</span>
-                        <button
-                          type="button"
-                          onClick={() => void copyLogs(l.rawContent)}
-                          aria-label="Copy log snippet"
-                          className="text-[#64748B] hover:text-[#22D3EE] cursor-pointer"
-                        >
-                          <Copy className="w-3 h-3" />
-                        </button>
+            {logs.length === 0 ? (
+              <p className="text-sm text-[#9BAEC5]">No logs have been added to this incident.</p>
+            ) : (
+              <details>
+                <summary className="cursor-pointer text-sm text-[#22D3EE]">
+                  View technical logs ({logs.length})
+                </summary>
+                <div className="mt-3 space-y-3 max-h-80 overflow-y-auto pr-1">
+                  {logs.map((l: { id: number; source: string; logLevel: string; rawContent: string; ingestedAt: string }) => (
+                    <div key={l.id} className="surface-recessed rounded-lg p-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs text-[#8293A8]">
+                        <span>{l.source} · {l.logLevel}</span>
+                        <div className="flex items-center gap-2">
+                          <span>{formatRelativeTime(l.ingestedAt)}</span>
+                          <button
+                            type="button"
+                            onClick={() => void copyLogs(l.rawContent)}
+                            aria-label="Copy log snippet"
+                            className="text-[#8293A8] hover:text-[#22D3EE]"
+                          >
+                            <Copy className="w-4 h-4" aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
+                      <pre className="text-xs font-mono text-[#F4F7FB] whitespace-pre-wrap break-words leading-relaxed">
+                        {l.rawContent}
+                      </pre>
                     </div>
-                    <pre className="text-xs font-mono text-[#F4F7FB] whitespace-pre-wrap break-words leading-relaxed">
-                      {l.rawContent}
-                    </pre>
-                  </div>
-                ))
-              )}
-            </div>
+                  ))}
+                </div>
+              </details>
+            )}
 
             {canWrite && (
               <div className="space-y-2 pt-3 border-t border-slate-800/70">
@@ -492,7 +513,7 @@ export function IncidentDetailPage() {
                     onClick={() => addLogMutation.mutate()}
                     className="px-3 py-1.5 rounded-lg bg-[#142033] hover:bg-slate-700 text-xs text-[#F4F7FB] cursor-pointer disabled:opacity-50"
                   >
-                    Ingest Log Telemetry
+                    Add logs
                   </button>
                   <input
                     ref={logFileRef}
@@ -526,7 +547,7 @@ export function IncidentDetailPage() {
 
           <div className="surface-panel rounded-xl p-5 space-y-4">
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Incident Timeline &amp; Notes
+              Updates and notes
             </h2>
             <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
               {events.map((ev: { id: number; actorName: string; summary: string; createdAt: string }) => (
@@ -561,14 +582,16 @@ export function IncidentDetailPage() {
 
         {/* Right: Hypotheses, Recommendations, Resolution & Postmortem */}
         <div className="lg:col-span-7 space-y-5">
-          <div className="surface-panel rounded-xl p-5 space-y-4">
+          <div id="incident-investigation" className="surface-panel rounded-xl p-5 space-y-4 scroll-mt-20">
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Ranked Root Cause Hypotheses
+              What we discovered
             </h2>
+            <p className="text-xs text-[#9BAEC5]">
+              AI-generated possibilities, not confirmed causes. Review the evidence and uncertainty before acting.
+            </p>
             {hypotheses.length === 0 ? (
-              <p className="text-xs text-[#64748B]">
-                Click &ldquo;Run AI Investigation&rdquo; to classify this incident and recall Hindsight
-                historical evidence.
+              <p className="text-sm text-[#9BAEC5]">
+                Run an investigation to compare this report with available evidence and past lessons.
               </p>
             ) : (
               <div className="space-y-3">
@@ -578,26 +601,34 @@ export function IncidentDetailPage() {
                       <h3 className="text-sm font-semibold text-[#F4F7FB]">
                         #{h.rank}. {h.title}
                       </h3>
-                      <span className="font-mono text-xs text-[#22D3EE] tabular-nums shrink-0">
-                        {h.confidence}% confidence
+                      <span className="text-xs text-[#22D3EE] tabular-nums shrink-0">
+                        AI confidence: {h.confidence}%
                       </span>
                     </div>
                     <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
                       <div
                         className="h-full rounded-full bg-[#22D3EE]"
-                        style={{ width: `${Math.max(5, Math.min(100, h.confidence))}%` }}
+                        style={{ width: `${Math.max(0, Math.min(100, h.confidence))}%` }}
                       />
                     </div>
                     <p className="text-xs text-[#9BAEC5] leading-relaxed">{h.explanation}</p>
+                    {h.supportingEvidenceJson.length > 0 && (
+                      <div className="pt-2 border-t border-slate-800/70 space-y-1">
+                        <p className="text-xs font-medium text-[#D5DEE9]">Evidence supporting this finding</p>
+                        <ul className="list-disc list-inside space-y-1 text-xs text-[#9BAEC5]">
+                          {h.supportingEvidenceJson.map((evidence, index) => <li key={`${h.id}-evidence-${index}`}>{evidence}</li>)}
+                        </ul>
+                      </div>
+                    )}
                     {h.uncertaintyNote && (
                       <p className="text-xs text-[#FBBF24]">
-                        Uncertainty: {h.uncertaintyNote}
+                        What remains uncertain: {h.uncertaintyNote}
                       </p>
                     )}
                     {h.supportingMemoryIdsJson.length > 0 && (
-                      <p className="font-mono text-[11px] text-[#22D3EE]">
-                        Hindsight Memory Refs: {h.supportingMemoryIdsJson.map((m) => `#${m}`).join(', ')}
-                      </p>
+                      <Link to="/app/lessons" className="inline-flex text-xs text-[#22D3EE] hover:text-cyan-200">
+                        Review {h.supportingMemoryIdsJson.length} related past {h.supportingMemoryIdsJson.length === 1 ? 'lesson' : 'lessons'}
+                      </Link>
                     )}
                   </div>
                 ))}
@@ -605,28 +636,33 @@ export function IncidentDetailPage() {
             )}
 
             {retrievals.length > 0 && (
-              <div className="pt-3 border-t border-slate-800/70 space-y-2">
-                <p className="text-xs font-medium text-[#9BAEC5]">
-                  Investigation History / Recall Trace ({retrievals.length})
-                </p>
-                {retrievals.slice(0, 3).map((ret: { id: number; storageBackend: string; reflectionSummary: string; latencyMs: number }) => (
-                  <div key={ret.id} className="surface-recessed rounded-lg p-2.5 text-[11px] space-y-1">
-                    <p className="text-[#F4F7FB]">{ret.reflectionSummary}</p>
-                    <p className="font-mono text-[#64748B] tabular-nums">
-                      Backend: {ret.storageBackend} · {ret.latencyMs}ms
-                    </p>
-                  </div>
-                ))}
-              </div>
+              <details className="pt-3 border-t border-slate-800/70">
+                <summary className="cursor-pointer text-xs text-[#9BAEC5]">
+                  Investigation history and memory search details
+                </summary>
+                <div className="pt-2 space-y-2">
+                  {retrievals.slice(0, 3).map((ret: { id: number; storageBackend: string; reflectionSummary: string; latencyMs: number }) => (
+                    <div key={ret.id} className="surface-recessed rounded-lg p-2.5 text-xs space-y-1">
+                      <p className="text-[#F4F7FB]">{ret.reflectionSummary}</p>
+                      <p className="text-[#8293A8]">
+                        Memory source: {ret.storageBackend} · {ret.latencyMs} ms
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </details>
             )}
           </div>
 
-          <div className="surface-panel rounded-xl p-5 space-y-4">
+          <div id="incident-recommendations" className="surface-panel rounded-xl p-5 space-y-4 scroll-mt-20">
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Recommended Remediations (Human Approval Gate)
+              Recommended next steps
             </h2>
+            <p className="text-xs text-[#9BAEC5]">
+              AI suggestions are never carried out automatically. A team member must approve an action first.
+            </p>
             {recommendations.length === 0 ? (
-              <p className="text-xs text-[#64748B]">No remediation recommendations generated yet.</p>
+              <p className="text-sm text-[#9BAEC5]">No suggested actions are available yet.</p>
             ) : (
               <div className="space-y-3">
                 {recommendations.map((rec: RecommendationRecord) => (
@@ -634,8 +670,8 @@ export function IncidentDetailPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <div>
                         <h3 className="text-sm font-semibold text-[#F4F7FB]">{rec.title}</h3>
-                        <p className="text-xs text-[#64748B] mt-0.5">
-                          Risk: {rec.riskLevel} · Confidence: {rec.confidence}% ·{' '}
+                        <p className="text-xs text-[#8293A8] mt-0.5">
+                          Risk: {rec.riskLevel} · AI confidence: {rec.confidence}% ·{' '}
                           <StatusText status={rec.approvalStatus} />
                         </p>
                       </div>
@@ -649,7 +685,7 @@ export function IncidentDetailPage() {
                             }
                             className="px-3 py-1.5 rounded-lg bg-[#34D399]/15 border border-[#34D399]/40 text-[#34D399] text-xs font-medium hover:bg-[#34D399]/25 cursor-pointer"
                           >
-                            Approve Plan
+                            Approve action
                           </button>
                           <button
                             type="button"
@@ -673,20 +709,21 @@ export function IncidentDetailPage() {
                     </ol>
 
                     {rec.diagnosticCommandsJson.length > 0 && (
-                      <div className="bg-[#0A1020] border border-slate-800/80 rounded-lg p-3 space-y-1.5">
-                        <p className="text-[11px] text-[#9BAEC5] inline-flex items-center gap-1.5">
-                          <Terminal className="w-3 h-3 text-[#22D3EE]" />
-                          <span>Read-Only Diagnostic Commands</span>
-                        </p>
-                        {rec.diagnosticCommandsJson.map((cmd, i) => (
-                          <code key={i} className="block font-mono text-[11px] text-[#22D3EE]">
-                            {cmd}
-                          </code>
-                        ))}
-                      </div>
+                      <details className="bg-[#0A1020] border border-slate-800/80 rounded-lg p-3">
+                        <summary className="cursor-pointer text-xs text-[#9BAEC5]">
+                          Advanced diagnostics (read-only; never run automatically)
+                        </summary>
+                        <div className="pt-2 space-y-1.5">
+                          {rec.diagnosticCommandsJson.map((cmd, i) => (
+                            <code key={i} className="block font-mono text-xs text-[#22D3EE] break-all">
+                              {cmd}
+                            </code>
+                          ))}
+                        </div>
+                      </details>
                     )}
 
-                    <p className="text-[11px] text-[#64748B]">
+                    <p className="text-xs text-[#8293A8]">
                       <span className="text-[#9BAEC5] font-medium">Rollback:</span>{' '}
                       {rec.rollbackInstructions}
                     </p>
@@ -696,10 +733,13 @@ export function IncidentDetailPage() {
             )}
           </div>
 
-          <div className="surface-panel rounded-xl p-5 space-y-4">
+          <div id="incident-resolution" className="surface-panel rounded-xl p-5 space-y-4 scroll-mt-20">
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Record Resolution &amp; Retain to Hindsight
+              Record resolution and save a lesson
             </h2>
+            <p className="text-xs text-[#9BAEC5]">
+              Record what your team confirmed and what action worked. The outcome can help with future investigations.
+            </p>
 
             {resolutionAttempts.length > 0 && (
               <div className="space-y-2 pb-3 border-b border-slate-800/70">
@@ -725,21 +765,21 @@ export function IncidentDetailPage() {
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#9BAEC5] mb-1">Outcome</label>
+                  <label className="block text-xs text-[#9BAEC5] mb-1">What was the outcome?</label>
                   <select
                     disabled={!canWrite}
                     value={outcome}
                     onChange={(e) => setOutcome(e.target.value as 'worked' | 'failed' | 'partial')}
                     className="w-full px-3 py-2 rounded-lg bg-[#070B14] border border-slate-700/80 text-xs text-[#F4F7FB]"
                   >
-                    <option value="worked">Worked (Resolves Incident)</option>
-                    <option value="failed">Failed (Retain Anti-Pattern)</option>
-                    <option value="partial">Partial Mitigation</option>
+                    <option value="worked">Worked</option>
+                    <option value="failed">Did not work</option>
+                    <option value="partial">Partially helped</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs text-[#9BAEC5] mb-1">
-                    Recovery Duration (minutes)
+                    Time to resolve (minutes)
                   </label>
                   <input
                     disabled={!canWrite}
@@ -753,7 +793,7 @@ export function IncidentDetailPage() {
               </div>
 
               <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">Confirmed Root Cause</label>
+                <label className="block text-xs text-[#9BAEC5] mb-1">Confirmed cause</label>
                 <input
                   disabled={!canWrite}
                   required
@@ -802,8 +842,8 @@ export function IncidentDetailPage() {
                   className="px-4 py-2 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
                   {resolveMutation.isPending
-                    ? 'Recording & Retaining to Hindsight...'
-                    : 'Record Resolution & Update Memory'}
+                    ? 'Saving resolution and lesson…'
+                    : 'Save resolution and lesson'}
                 </button>
               )}
             </form>

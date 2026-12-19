@@ -268,7 +268,6 @@ export const api = {
     title: string;
     content: string;
     outcome: string;
-    confidence: number;
   }) => {
     const res = await authFetch('/api/memory/retain', {
       method: 'POST',

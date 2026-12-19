@@ -94,11 +94,11 @@ export function SettingsPage() {
     <PageTransition className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7FB]">
-            Settings &amp; Audit
+          <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F7FB]">
+            Workspace settings
           </h1>
           <p className="text-sm text-[#9BAEC5] mt-1">
-            Active session details, Hindsight retention policies, live provider health, and immutable audit trail
+            Update your profile and workspace preferences, and review important account activity.
           </p>
         </div>
         <Link
@@ -106,7 +106,7 @@ export function SettingsPage() {
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700/80 hover:border-[#22D3EE]/50 text-xs font-medium text-[#F4F7FB] transition-colors"
         >
           <ShieldCheck className="w-3.5 h-3.5 text-[#22D3EE]" />
-          <span>Security Center</span>
+          <span>Security &amp; activity</span>
           <ArrowUpRight className="w-3.5 h-3.5 text-[#64748B]" />
         </Link>
       </div>

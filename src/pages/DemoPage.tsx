@@ -37,7 +37,7 @@ export function DemoPage() {
       }
       queryClient.invalidateQueries({ queryKey: ['demo'] });
       queryClient.invalidateQueries({ queryKey: ['memory'] });
-      pushToast(`Interaction ${step} executed against Hindsight sandbox.`, 'success');
+      pushToast(`Demo interaction ${step} completed in the isolated sandbox.`, 'success');
     },
     onError: (err) => pushToast(err instanceof Error ? err.message : 'Demo step failed.', 'error'),
   });
@@ -89,11 +89,10 @@ export function DemoPage() {
       interaction: inc.incidentKey,
       confidence:
         inc.recommendations?.[0]?.confidence ??
-        inc.hypotheses?.[0]?.confidence ??
-        45,
+        inc.hypotheses?.[0]?.confidence,
       memoriesAvailable: demoRetrievals[idx]?.recalledMemoryIdsJson?.length ?? 0,
     }),
-  );
+  ).filter((item: { confidence?: number }) => typeof item.confidence === 'number');
 
   const firstIncident = demoIncidents[0];
   const latestIncident = demoIncidents[demoIncidents.length - 1];
@@ -125,28 +124,27 @@ export function DemoPage() {
 
         <div className="relative z-10 p-6 flex flex-wrap items-end justify-between gap-6 min-h-[210px]">
           <div className="max-w-xl">
-            <p className="text-xs font-medium text-[#22D3EE]">Interactive Hindsight Sandbox</p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#F4F7FB] mt-0.5">
-              Watch Your AI Get Smarter
+            <p className="text-xs font-medium text-[#22D3EE]">Guided demo · isolated sandbox</p>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F4F7FB] mt-0.5">
+              See how past lessons help
             </h1>
             <p className="text-sm text-[#9BAEC5] mt-1.5 leading-relaxed">
-              Run five sequential database incidents against an isolated, resettable Hindsight memory
-              bank backed by real embeddings and Cloud SQL PostgreSQL.
+              Explore a sample incident-to-resolution workflow. Demo data is isolated and does not change your team’s live incidents or lessons.
             </p>
           </div>
 
           <div className="flex flex-col items-start sm:items-end gap-4">
             <div className="flex items-center gap-5 text-xs font-mono">
               <div>
-                <p className="text-[10px] text-[#64748B] uppercase tracking-wider">Convergence</p>
-                <p className="text-[#F4F7FB] tabular-nums mt-0.5">{stageCount} / 5 Stages</p>
+                <p className="text-[10px] text-[#64748B] uppercase tracking-wider">Progress</p>
+                <p className="text-[#F4F7FB] tabular-nums mt-0.5">{stageCount} / 5 interactions</p>
               </div>
               <div>
-                <p className="text-[10px] text-[#64748B] uppercase tracking-wider">Retained</p>
-                <p className="text-[#22D3EE] tabular-nums mt-0.5">{demoMemories.length} Memories</p>
+                <p className="text-[10px] text-[#64748B] uppercase tracking-wider">Saved in demo</p>
+                <p className="text-[#22D3EE] tabular-nums mt-0.5">{demoMemories.length} lessons</p>
               </div>
               <div>
-                <p className="text-[10px] text-[#64748B] uppercase tracking-wider">Confidence</p>
+                <p className="text-[10px] text-[#64748B] uppercase tracking-wider">Latest AI confidence</p>
                 <p className="text-[#34D399] tabular-nums mt-0.5">
                   {latestConfidence !== null ? `${latestConfidence}%` : '—'}
                 </p>
@@ -174,7 +172,7 @@ export function DemoPage() {
                   <Play className="w-3.5 h-3.5" />
                   <span>
                     {runStepMutation.isPending
-                      ? `Running Interaction ${nextStep}...`
+                            ? `Running interaction ${nextStep}…`
                       : `Run Interaction ${nextStep}`}
                   </span>
                 </button>
@@ -232,11 +230,11 @@ export function DemoPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-5 surface-panel rounded-xl p-5 space-y-4">
           <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-            Confidence Progression
+            AI confidence returned
           </h2>
           {progressionData.length === 0 ? (
             <div className="h-56 flex items-center justify-center text-xs text-[#64748B] text-center px-4">
-              Run Interaction 1 to start plotting real recommendation confidence.
+              No confidence scores have been returned yet.
             </div>
           ) : (
             <div className="h-56 min-h-[224px]">
@@ -275,21 +273,23 @@ export function DemoPage() {
 
         <div className="lg:col-span-7 surface-panel rounded-xl p-5 space-y-4">
           <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-            Before vs. After Hindsight Memory
+            Before and after past lessons
           </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="surface-recessed rounded-xl p-4 space-y-2">
               <p className="font-mono text-xs text-[#9BAEC5]">
-                Before Memory (Interaction 1 · Cold Start)
+                Before lessons were saved
               </p>
               {firstIncident ? (
                 <>
                   <p className="text-xs font-semibold text-[#F4F7FB]">{firstIncident.title}</p>
-                  <p className="font-mono text-xs text-[#FBBF24] tabular-nums">
-                    Top Recommendation: {firstIncident.recommendations?.[0]?.confidence ?? 45}%
-                  </p>
+                  {typeof firstIncident.recommendations?.[0]?.confidence === 'number' && (
+                    <p className="font-mono text-xs text-[#FBBF24] tabular-nums">
+                      AI confidence: {firstIncident.recommendations[0].confidence}%
+                    </p>
+                  )}
                   <p className="text-xs text-[#9BAEC5] leading-relaxed">
-                    {firstIncident.recommendations?.[0]?.summary ?? 'No recommendation'}
+                    {firstIncident.recommendations?.[0]?.summary ?? 'No recommendation was returned.'}
                   </p>
                 </>
               ) : (
@@ -299,16 +299,18 @@ export function DemoPage() {
 
             <div className="surface-recessed border border-[#22D3EE]/35 rounded-xl p-4 space-y-2">
               <p className="font-mono text-xs text-[#22D3EE]">
-                Latest Memory-Informed Investigation
+                Latest lesson-informed investigation
               </p>
               {latestIncident && demoIncidents.length > 1 ? (
                 <>
                   <p className="text-xs font-semibold text-[#F4F7FB]">{latestIncident.title}</p>
-                  <p className="font-mono text-xs text-[#34D399] tabular-nums">
-                    Top Recommendation: {latestIncident.recommendations?.[0]?.confidence ?? 85}%
-                  </p>
+                  {typeof latestIncident.recommendations?.[0]?.confidence === 'number' && (
+                    <p className="font-mono text-xs text-[#34D399] tabular-nums">
+                      AI confidence: {latestIncident.recommendations[0].confidence}%
+                    </p>
+                  )}
                   <p className="text-xs text-[#F4F7FB] leading-relaxed">
-                    {latestIncident.recommendations?.[0]?.summary ?? 'No recommendation'}
+                    {latestIncident.recommendations?.[0]?.summary ?? 'No recommendation was returned.'}
                   </p>
                 </>
               ) : (
@@ -323,7 +325,7 @@ export function DemoPage() {
             <div className="p-4 rounded-xl bg-[#101827] border border-[#22D3EE]/30 space-y-1.5 text-xs">
               <p className="font-medium text-[#22D3EE] inline-flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Interaction 5 Hindsight Reflection</span>
+                <span>Interaction 5 lesson reflection</span>
               </p>
               <p className="text-[#F4F7FB] leading-relaxed">{lastReflection.reflectionSummary}</p>
               <p className="text-[#34D399]">
@@ -352,21 +354,17 @@ export function DemoPage() {
           </div>
           {demoMemories.length === 0 ? (
             <p className="text-xs text-[#64748B]">
-              Sandbox memory bank is empty. Run Interaction 1 to retain the first observation.
+              No lessons have been retained in the demo yet.
             </p>
           ) : (
             <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
-              {demoMemories.map((m: { id: number; memoryType: string; title: string; content: string; outcome: string; confidence: number }) => (
+              {demoMemories.map((m: { id: number; memoryType: string; title: string; content: string; outcome: string }) => (
                 <div key={m.id} className="surface-recessed rounded-lg p-3 space-y-1 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="font-mono text-[#22D3EE]">
                       #{m.id} · {m.memoryType}
                     </span>
-                    <span className="font-mono text-[#9BAEC5] tabular-nums inline-flex items-center gap-1.5">
-                      <StatusText status={m.outcome} />
-                      <span>·</span>
-                      <span>{m.confidence}%</span>
-                    </span>
+                    <StatusText status={m.outcome} />
                   </div>
                   <p className="font-medium text-[#F4F7FB]">{m.title}</p>
                   <p className="text-[#9BAEC5]">{m.content}</p>
@@ -379,7 +377,7 @@ export function DemoPage() {
         <div className="lg:col-span-6 surface-panel rounded-xl p-5 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
-              Retrieval Trace Log
+              Past-lesson search activity
             </h2>
             <span className="font-mono text-xs text-[#64748B] tabular-nums">
               {demoRetrievals.length} queries
