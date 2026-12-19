@@ -9,6 +9,7 @@ import { createServer as createViteServer } from 'vite';
 import { and, desc, eq, asc, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, diagnoseDbConnection, getPoolStats } from './src/db/index.ts';
+import { runStartupDatabaseDiagnostic } from './src/db/startupDiagnostic.ts';
 import {
   auditLogs,
   engineerFeedback,
@@ -3023,6 +3024,9 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Incident Intelligence AI running on http://0.0.0.0:${PORT}`);
+    if (isProduction) {
+      void runStartupDatabaseDiagnostic();
+    }
   });
 }
 
