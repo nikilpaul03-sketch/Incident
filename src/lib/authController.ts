@@ -33,6 +33,24 @@ function isMobileOrEmbeddedBrowser(): boolean {
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
 }
 
+// Check if we're in an environment where popups are likely blocked
+function isLikelyPopupBlocked(): boolean {
+  // In many corporate/enterprise environments, popups are blocked
+  // We detect this by checking if the user agent indicates a controlled environment
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  // Common patterns for blocked environments
+  const blockedPatterns = [
+    'PhantomJS',
+    'HeadlessChrome',
+    'Googlebot',
+    'bot',
+    'spider',
+    'crawler',
+  ];
+  return blockedPatterns.some((pattern) => ua.includes(pattern));
+}
+
 export function mapFirebaseAuthError(error: unknown): {
   code: string;
   message: string;
@@ -157,8 +175,19 @@ class AuthController {
 
       const useRedirect = options?.forceRedirect || isMobileOrEmbeddedBrowser();
       if (useRedirect) {
-        await signInWithRedirect(auth, provider);
-        return { ok: true, redirected: true };
+        try {
+          await signInWithRedirect(auth, provider);
+          return { ok: true, redirected: true };
+        } catch (err) {
+          const mapped = mapFirebaseAuthError(err);
+          return {
+            ok: false,
+            cancelled: mapped.cancelled,
+            popupBlocked: mapped.popupBlocked,
+            errorCode: mapped.code,
+            errorMessage: mapped.message,
+          };
+        }
       }
 
       try {

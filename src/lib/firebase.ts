@@ -19,7 +19,13 @@ export async function getAuthToken(forceRefresh = false): Promise<string> {
   if (!user) {
     throw new Error('Authentication required. Please sign in.');
   }
-  return user.getIdToken(forceRefresh);
+  try {
+    return user.getIdToken(forceRefresh);
+  } catch (err) {
+    // Provide detailed error codes for debugging
+    const errMsg = err instanceof Error ? err.message : String(err);
+    throw new Error(`Failed to acquire ID token: ${errMsg}`);
+  }
 }
 
 export async function authFetch(

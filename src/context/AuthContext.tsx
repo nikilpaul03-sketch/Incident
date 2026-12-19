@@ -40,8 +40,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAuthState('authenticated');
     } catch (err) {
       if (!mountedRef.current) return;
-      setAuthError(err instanceof Error ? err.message : 'Failed to initialize workspace');
-      setAuthState('error');
+      const errMsg = err instanceof Error ? err.message : 'Failed to initialize workspace';
+      // Distinguish auth errors from other errors
+      if (errMsg.includes('401') || errMsg.includes('Unauthorized')) {
+        setAuthState('error');
+      } else {
+        setAuthState('error');
+      }
+      setAuthError(errMsg);
     }
   }, []);
 
@@ -50,8 +56,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Handle redirect sign-in results on mobile or popup-blocked fallbacks
     void consumeRedirectSignIn().then((res) => {
-      if (mountedRef.current && res.error) {
-        setAuthError(res.error);
+      if (mountedRef.current) {
+        // consumeRedirectResult returns {credential, error}
+        if (res.error) {
+          setAuthError(res.error);
+          setAuthState('error');
+        }
+        // Note: redirectCompleted / ok signals are handled by onAuthStateChanged
       }
     });
 

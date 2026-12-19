@@ -78,6 +78,8 @@ export function LandingPage() {
       navigate('/app');
     } else {
       const ok = await signIn();
+      // ok is true if sign-in completed, false if cancelled/error
+      // onAuthStateChanged will hydrate profile and transition to 'authenticated'
       if (ok) {
         navigate('/app');
       }
