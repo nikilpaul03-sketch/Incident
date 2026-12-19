@@ -1,0 +1,67 @@
+services:
+  - type: web
+    name: incident-intelligence-ai-app
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: checksPass
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    initialDeployHook: ./node_modules/.bin/drizzle-kit push --config=src/db/drizzle.config.ts
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: SQL_HOST
+        fromDatabase:
+          name: incident-intelligence-ai-db
+          property: host
+      - key: SQL_PORT
+        fromDatabase:
+          name: incident-intelligence-ai-db
+          property: port
+      - key: SQL_USER
+        fromDatabase:
+          name: incident-intelligence-ai-db
+          property: user
+      - key: SQL_PASSWORD
+        fromDatabase:
+          name: incident-intelligence-ai-db
+          property: password
+      - key: SQL_DB_NAME
+        fromDatabase:
+          name: incident-intelligence-ai-db
+          property: database
+      - key: SQL_ADMIN_USER
+        fromDatabase:
+          name: incident-intelligence-ai-db
+          property: user
+      - key: SQL_ADMIN_PASSWORD
+        fromDatabase:
+          name: incident-intelligence-ai-db
+          property: password
+      - key: SQL_POOL_MAX
+        value: "8"
+      - key: APP_URL
+        fromService:
+          name: incident-intelligence-ai-app
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: CORS_ALLOWED_ORIGINS
+        fromService:
+          name: incident-intelligence-ai-app
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: GEMINI_API_KEY
+        sync: false
+
+databases:
+  - name: incident-intelligence-ai-db
+    databaseName: incident_intelligence
+    user: incident_user
+    plan: free
+    region: singapore
+    postgresMajorVersion: "18"
