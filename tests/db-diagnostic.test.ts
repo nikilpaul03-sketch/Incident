@@ -5,6 +5,8 @@ import {
   getSafeErrorType,
   getExpectedPublicTableNames,
   getMissingTableNames,
+  compareMigrationMarkers,
+  getPendingMigrationCount,
 } from '../src/db/startupDiagnostic.ts';
 
 test('startup database diagnostic derives physical names from Drizzle table exports', () => {
@@ -45,4 +47,36 @@ test('startup database diagnostic only logs allowlisted error type names', () =>
 
   assert.equal(getSafeErrorType(error), 'Error');
   assert.equal(getSafeErrorType(new TypeError('redacted')), 'TypeError');
+});
+
+test('migration preflight predicts Drizzle marker-based migration skips', () => {
+  const journal = [{ when: 100 }, { when: 200 }];
+
+  assert.equal(getPendingMigrationCount(false, null, journal), 2);
+  assert.equal(getPendingMigrationCount(true, '150', journal), 1);
+  assert.equal(getPendingMigrationCount(true, '200', journal), 0);
+  assert.equal(getPendingMigrationCount(true, '250', journal), 0);
+});
+
+test('migration preflight compares journal timestamps and hashes without treating mismatches as applied', () => {
+  const journal = [
+    { tag: '0000_initial', when: 100, hash: 'expected-hash' },
+  ];
+
+  assert.deepEqual(
+    compareMigrationMarkers(journal, [
+      { hash: 'different-hash', created_at: '100' },
+    ]),
+    {
+      comparisons: [{
+        tag: '0000_initial',
+        journalTimestamp: 100,
+        recorded: true,
+        hashMatches: false,
+        pending: false,
+      }],
+      pendingMigrationCount: 0,
+      unmatchedMarkerCount: 1,
+    },
+  );
 });

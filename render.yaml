@@ -9,7 +9,6 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     healthCheckPath: /api/health
-    initialDeployHook: ./node_modules/.bin/drizzle-kit push --config=src/db/drizzle.config.ts
     envVars:
       - key: NODE_ENV
         value: production
@@ -60,7 +59,7 @@ services:
 
 databases:
   - name: incident-intelligence-ai-db
-    databaseName: incident_intelligence
+    databaseName: incident_intelligence_fnqt
     user: incident_user
     plan: free
     region: singapore

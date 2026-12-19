@@ -108,6 +108,20 @@ Copy `.env.local` to `.env` and the preserved runtime variables will remain in y
 
 ## 4. Database Migrations & Backups
 
+### Production Migrations
+
+Version-controlled SQL migrations are generated from `src/db/schema.ts` into `drizzle/`.
+In production, the server applies pending migrations before accepting requests using the
+existing PostgreSQL pool and a session-level advisory lock. Failed migrations prevent startup.
+Do not run `drizzle-kit push` against production.
+
+For a read-only migration tracking check before deployment, temporarily set
+`DB_MIGRATIONS_PREFLIGHT_ONLY=true` in the Render service environment. Startup logs the
+database, migration schema/table state, marker count/timestamp, migration journal/hash
+comparison, and application table counts. It skips migrations, returns `503` for application
+API routes except `GET /api/health`, and closes WebSocket connections. Remove the flag after
+reviewing the logs before enabling production migrations.
+
 ### Push Schema (`src/db/drizzle.config.ts`)
 ```bash
 npx drizzle-kit push --config=src/db/drizzle.config.ts

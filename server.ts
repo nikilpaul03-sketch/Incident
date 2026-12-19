@@ -9,7 +9,11 @@ import { createServer as createViteServer } from 'vite';
 import { and, desc, eq, asc, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, diagnoseDbConnection, getPoolStats } from './src/db/index.ts';
-import { runStartupDatabaseDiagnostic } from './src/db/startupDiagnostic.ts';
+import { runDatabaseMigrations } from './src/db/migrate.ts';
+import {
+  runMigrationTrackingPreflight,
+  runStartupDatabaseDiagnostic,
+} from './src/db/startupDiagnostic.ts';
 import {
   auditLogs,
   engineerFeedback,
@@ -76,6 +80,8 @@ import {
 
 const PORT = Number(process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
+const migrationPreflightOnly =
+  isProduction && process.env['DB_MIGRATIONS_PREFLIGHT_ONLY'] === 'true';
 
 // Explicit CORS origin allowlist (never wildcard '*' with credentials)
 function buildAllowedOrigins(): Set<string> {
@@ -186,6 +192,15 @@ function parseIntId(raw: string): number | null {
 }
 
 async function startServer() {
+  if (isProduction) {
+    if (migrationPreflightOnly) {
+      await runMigrationTrackingPreflight();
+      console.info('[startup-db-migration] skipped by read-only preflight mode');
+    } else {
+      await runDatabaseMigrations();
+    }
+  }
+
   const app = express();
   app.set('trust proxy', 1);
 
@@ -298,6 +313,18 @@ async function startServer() {
   });
 
   app.use('/api', apiLimiter);
+
+  if (migrationPreflightOnly) {
+    app.use('/api', (req, res, next) => {
+      if (req.method === 'GET' && req.path === '/health') {
+        next();
+        return;
+      }
+      res.status(503).json({
+        error: 'API unavailable during read-only database migration preflight',
+      });
+    });
+  }
 
   // Public health endpoint (supports ?deep=1 to probe Cloud SQL & Hindsight connectivity without exposing secrets)
   app.get('/api/health', async (req, res) => {
@@ -2939,6 +2966,11 @@ async function startServer() {
   wss.on('close', () => clearInterval(pingInterval));
 
   wss.on('connection', async (ws, req) => {
+    if (migrationPreflightOnly) {
+      ws.close(1013, 'Read-only database migration preflight');
+      return;
+    }
+
     wsAliveMap.set(ws, true);
     ws.on('pong', () => wsAliveMap.set(ws, true));
 
@@ -3024,7 +3056,7 @@ async function startServer() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`Incident Intelligence AI running on http://0.0.0.0:${PORT}`);
-    if (isProduction) {
+    if (isProduction && !migrationPreflightOnly) {
       void runStartupDatabaseDiagnostic();
     }
   });

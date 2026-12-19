@@ -24,6 +24,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json tsconfig.json firebase-applet-config.json server.ts ./
 COPY src ./src
+COPY drizzle ./drizzle
 
 # Run as non-root node user
 USER node

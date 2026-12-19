@@ -264,6 +264,15 @@ export const requireAuth = async (
           }
         }
       }
+
+      if (organization && membership.role === 'owner') {
+        await ensureWorkspaceSeeded(
+          organization.id,
+          upsertedUser.id,
+          email,
+          organization.hindsightBankId,
+        );
+      }
     }
 
     if (!organization) {
