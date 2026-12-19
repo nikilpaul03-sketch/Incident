@@ -44,16 +44,41 @@ export const requireAuth = async (
     return;
   }
 
+  // Step 1: Verify Firebase ID token FIRST, outside of any database operations
+  let firebaseUser: DecodedIdToken | null = null;
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
-    req.firebaseUser = decoded;
+    firebaseUser = await adminAuth.verifyIdToken(token);
+  } catch (err) {
+    // Use actual error.code property, not substring matching
+    const errorCode = err instanceof Error && 'code' in err ? (err as { code?: string }).code : undefined;
+    // Only genuine token verification failures return 401
+    const tokenErrorCodes = [
+      'auth/invalid-id-token',
+      'auth/id-token-expired',
+      'auth/id-token-revoked',
+    ];
+    if (errorCode && tokenErrorCodes.includes(errorCode)) {
+      res.status(401).json({ error: 'Unauthorized: Invalid or expired Firebase ID token' });
+      return;
+    }
+    // auth/unauthorized-domain is a client-side Firebase config error, not a token verification error
+    // Configuration, permission, network, internal errors → 500
+    const safeCode = errorCode && typeof errorCode === 'string' ? errorCode : 'UNKNOWN_FIREBASE_ERROR';
+    console.error('[requireAuth] Firebase verification error:', { code: safeCode, category: 'firebase' });
+    res.status(500).json({ error: 'Internal server error. Firebase authentication failed.' });
+    return;
+  }
 
-    const uid = decoded.uid;
-    const rawEmail = decoded.email ?? `${uid}@workspace.local`;
+  // Step 2: All database operations SEPARATE from Firebase verification
+  try {
+    req.firebaseUser = firebaseUser;
+
+    const uid = firebaseUser.uid;
+    const rawEmail = firebaseUser.email ?? `${uid}@workspace.local`;
     const email = rawEmail.trim().toLowerCase();
-    const emailVerified = decoded.email_verified === true;
+    const emailVerified = firebaseUser.email_verified === true;
     const displayName =
-      (typeof decoded.name === 'string' && decoded.name.trim()) ||
+      (typeof firebaseUser.name === 'string' && firebaseUser.name.trim()) ||
       email.split('@')[0] ||
       'Reliability Engineer';
     const initials = deriveInitials(displayName, email);
@@ -256,13 +281,11 @@ export const requireAuth = async (
     };
 
     next();
-  } catch (error) {
-    const code = (error as { code?: string } | null)?.code ?? 'auth/invalid-token';
-    if (code === 'auth/id-token-expired' || code === 'auth/id-token-revoked') {
-      res.status(401).json({ error: 'Session expired. Please sign in again.', code });
-      return;
-    }
-    res.status(401).json({ error: 'Unauthorized: Invalid or expired session token' });
+  } catch (dbError) {
+    // Database/workspace/init errors - NOT auth failures
+    const safeCode = dbError instanceof Error && 'code' in dbError ? (dbError as { code?: string }).code : 'UNKNOWN_DB_ERROR';
+    console.error('[requireAuth] Database/workspace error:', { code: safeCode, category: 'database' });
+    res.status(500).json({ error: 'Internal server error. Please try again later.' });
   }
 };
 
