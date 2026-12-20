@@ -166,15 +166,22 @@ export function mapFirebaseAuthError(error: unknown): {
 
 class AuthController {
   private persistencePromise: Promise<void> | null = null;
+  private persistenceFailed = false;
   private redirectConsumed = false;
   private inFlightSignIn: Promise<AuthActionResult> | null = null;
   private activeAttemptId = 0;
 
   ensurePersistence(auth: Auth): Promise<void> {
     if (!this.persistencePromise) {
-      this.persistencePromise = setPersistence(auth, browserLocalPersistence).catch(() => {
-        // Ignore in restricted environments where storage fallback is automatic
-      });
+      this.persistencePromise = setPersistence(auth, browserLocalPersistence).then(
+        () => {},
+        () => {
+          // Ignore in restricted environments where storage fallback is automatic,
+          // but record the failure so we can surface a helpful error instead of
+          // silently stranding the user on the sign-in screen.
+          this.persistenceFailed = true;
+        },
+      );
     }
     return this.persistencePromise;
   }
@@ -184,19 +191,55 @@ class AuthController {
       return { credential: null, error: null, completed: false };
     }
     this.redirectConsumed = true;
+
+    // Ensure the auth instance is fully initialized before reading redirect state.
+    await auth.authStateReady().catch(() => {
+      // authStateReady can throw in restricted environments; proceed anyway.
+    });
+
     await this.ensurePersistence(auth);
-    try {
-      const credential = await getRedirectResult(auth);
-      // A non-null credential means the redirect handshake completed successfully.
-      if (credential) {
-        clearPendingRedirect();
+
+    // getRedirectResult can occasionally return null before the redirect
+    // handshake is fully processed. Retry once after a short delay so a
+    // slow redirect flow is not mistaken for a silent failure.
+    let credential: UserCredential | null = null;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        credential = await getRedirectResult(auth);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (attempt === 0) {
+          await new Promise((r) => setTimeout(r, 250));
+        }
       }
-      return { credential, error: null, completed: credential !== null };
-    } catch (err) {
-      const mapped = mapFirebaseAuthError(err);
+    }
+
+    if (lastErr) {
+      const mapped = mapFirebaseAuthError(lastErr);
       clearPendingRedirect();
       return { credential: null, error: mapped.message, completed: true };
     }
+
+    // A non-null credential means the redirect handshake completed successfully.
+    if (credential) {
+      clearPendingRedirect();
+    }
+
+    // If persistence failed and we got no usable result, surface a clear error
+    // instead of silently stranding the user on the sign-in screen.
+    if (!credential && this.persistenceFailed) {
+      return {
+        credential: null,
+        error:
+          'Sign-in state could not be restored. Your browser may be blocking third-party cookies. Allow cookies or try Redirect Sign-In again.',
+        completed: true,
+      };
+    }
+
+    return { credential, error: null, completed: credential !== null };
   }
 
   async signInWithGoogle(

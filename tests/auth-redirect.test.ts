@@ -34,6 +34,7 @@ function stubAuth(): never {
   // Minimal auth stub. It exposes setPersistence so ensurePersistence resolves
   // instead of throwing synchronously before getRedirectResult is reached.
   return {
+    authStateReady: async () => {},
     setPersistence: async () => {},
   } as never;
 }

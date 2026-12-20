@@ -61,6 +61,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     mountedRef.current = true;
 
+    // Track whether the redirect-result consumer has run, so it never executes
+    // more than once even if the effect re-runs.
+    const redirectConsumedRef = useRef(false);
+
     // Handle redirect sign-in results on mobile or popup-blocked fallbacks.
     // onAuthStateChanged is the source of truth for the signed-in user, but
     // getRedirectResult can resolve with no credential and no error on mobile
@@ -68,16 +72,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // the user silently on the sign-in screen. Consume it first, surface a clear
     // error for silent failures, then let onAuthStateChanged hydrate the session.
     void (async () => {
+      if (redirectConsumedRef.current) return;
+      redirectConsumedRef.current = true;
+
       redirectResolvingRef.current = true;
       try {
         const res = await consumeRedirectSignIn();
         if (!mountedRef.current) return;
+
+        // If Firebase already reports a signed-in user, onAuthStateChanged will
+        // hydrate the session; do not treat a null redirect result as a failure.
+        if (auth.currentUser) {
+          redirectResolvingRef.current = false;
+          return;
+        }
+
         if (res.error) {
           setAuthError(res.error);
           setAuthState('error');
           redirectResolvingRef.current = false;
           return;
         }
+
         // Returned from Google but getRedirectResult produced no usable result:
         // redirect was attempted (we marked it) but handshake failed silently.
         if (hasPendingRedirect() && !res.completed) {
