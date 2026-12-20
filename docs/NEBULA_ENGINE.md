@@ -43,7 +43,7 @@ Documents the verified implementation of the decorative Three.js r158 Nebula par
 | `src/lib/particle-field/engine.ts` | `ParticleStudio` class (GLSL1 `NOISE_GLSL` shaders, `OrbitControls`, `EffectComposer` bloom pipeline, worker + main-thread fallback, buffer reconstruction & validation, `prefers-reduced-motion`, `useBloom`, `pause`/`resume`, `gather`, lifecycle observers, full GPU disposal) + `detectSoftwareWebGL()` + `createNebulaEngine()`. |
 | `src/components/NebulaCanvas.tsx` | React wrapper that dynamically imports `engine.ts`, renders a CSS radial gradient fallback matching `#25b8ff`/`#b04dff`, manages scrims (`hero`, `soft`, `none`), and disposes on unmount. |
 
-Archived reference copies also exist in `nebula_ts_upload/` and `reference/nebula-original/`.
+The repository also contains archived reference copies in `nebula_ts_upload/` and `reference/nebula-original/`. They are not runtime dependencies and are omitted from the submission ZIP.
 
 ---
 

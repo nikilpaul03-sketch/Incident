@@ -1,206 +1,76 @@
-# Development & Operations — Incident Intelligence AI
+# Development & Operations
 
-All commands below match `package.json`, `.env.example`, `.github/workflows/ci.yml`, and `README.md`. **Do not invent scripts that do not exist in `package.json`.**
+## Prerequisites
 
----
+- Node.js 22 or newer.
+- Bun 1.4 or newer (`bun.lock` is the canonical lockfile).
+- PostgreSQL 18 for database-backed workflows.
+- Firebase project with Google Sign-In enabled.
+- Gemini API key for AI investigations and embeddings.
+- Optional Hindsight Cloud credentials.
+- Docker Desktop for the included local PostgreSQL service, if desired.
 
-## 1. Prerequisites & Tooling Note
+## Install and configure
 
-- Node.js 22 (matches `.github/workflows/ci.yml`)
-- PostgreSQL 18 (local or Cloud SQL) — matches AI Studio managed database major version
-- Firebase project with Google Sign-In enabled
-- Gemini API key (`GEMINI_API_KEY`)
-- Optional: External Hindsight Cloud server (`HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY`)
-- Docker Desktop for Windows (for local PostgreSQL via Docker Compose)
-
-> **Environment Note (2026-12-19):** Node `v20.18.0` and npm `10.8.2` are located at `C:\Users\Santhosh\node\node-v20.18.0-win-x64` (not on default PATH). `bun` and `docker` are not installed; `C:\Program Files\Git\bin\git.exe` is installed, though no `.git/` directory is initialized in this workspace. `npm run lint`, `npx tsx --test tests/core.test.ts tests/security.test.ts` (13/13), and `npm run build` passed on 2026-12-19. Live `tests/integration.test.ts` requires `.env` / PostgreSQL / `GEMINI_API_KEY`.
-
----
-
-## 2. Installation & Environment Setup
-
-```bash
+```sh
 bun install --frozen-lockfile
-# Note: bun.lock is the canonical lockfile (no package-lock.json exists).
-# Plain `npm install` hits an ERESOLVE conflict between devDependencies.esbuild@^0.25.0
-# and vite@8.4.4 peerOptional esbuild@"^0.27.0 || ^0.28.0". Use Bun or --legacy-peer-deps.
 ```
 
-### Local Development Database (PostgreSQL 18 via Docker Compose)
+Copy `.env.example` to `.env`, replace the local database and Gemini placeholders, and create `firebase-applet-config.json` from `firebase-applet-config.example.json`. Both files are local-only configuration. Bun loads `.env` and `.env.local`; for duplicate keys, `.env.local` overrides `.env`, while process-level environment variables take precedence over both. The ZIP includes only placeholders, not actual Firebase API keys or environment values.
 
-The project includes a `docker-compose.yml` that provides a local PostgreSQL 18 database for development. This is **separate** from the Google AI Studio managed Cloud SQL Developer Edition database used at runtime.
+`bun test` runs with `NODE_ENV=test`; Bun does not use `.env.local` in that mode and may load `.env`. Unit tests ignore the normal `SQL_*` database settings and external API credentials, even if they are present in `.env`. PostgreSQL, Gemini, and Hindsight integration tests are opt-in and require separate `TEST_*` settings. They never fall back to `SQL_*`, `GEMINI_API_KEY`, or `HINDSIGHT_*`.
 
-```bash
-# 1. Install Docker Desktop for Windows
-#    https://www.docker.com/products/docker-desktop/
+For Docker-based local PostgreSQL, confirm the `.env` database settings are local and start the database:
 
-# 2. Copy local development environment template
-copy .env.local .env
-
-# 3. Start local PostgreSQL 18 (persistent volume incident_pgdata18)
-docker compose up -d postgres
-
-# 4. Wait for health check (5-15 seconds)
-docker compose ps
-# Should show: postgres (healthy)
-
-# 5. Push schema to local database (if empty or after migrations)
-npx drizzle-kit push --config=src/db/drizzle.config.ts
-
-# 6. Start the development server ON WINDOWS HOST (not in Docker)
-# IMPORTANT: App runs on Windows host, connects to 127.0.0.1:5432
-npm run dev
-# Server runs on http://localhost:3000
-
-# Alternative: Run everything in Docker Compose (including app)
-# docker compose up -d
+```sh
+docker compose --env-file .env.local up -d postgres
 ```
 
-**Critical:** When running `npm run dev` on Windows host (not inside Docker), the `.env` must use `SQL_HOST=127.0.0.1` because the PostgreSQL port is mapped to `127.0.0.1:5432` on the host. The `.env.local` template already has this correct.
+Use `.env` instead if that is the configuration Bun resolves. Docker Compose does not automatically load `.env.local`, so specify it when using that file. The Compose app service overrides `SQL_HOST` to `postgres`; a development server running on the host should use `127.0.0.1`.
 
-### Environment Configuration Files
+## Commands
 
-| File | Purpose | Commit? |
-|------|---------|---------|
-| `.env.example` | Template showing all required variables (no secrets) | Yes |
-| `.env` | **Active** configuration — never commit | No |
-| `.env.local` | Local Docker Compose template (copy to `.env`) | No |
+| Command | Purpose |
+|---|---|
+| `bun run dev` | Start the Express + Vite development server (`PORT`, default `3000`) |
+| `bun run build` | Build frontend assets into `dist/` |
+| `bun run preview` | Preview the built frontend |
+| `bun run start` | Start the existing Express server |
+| `bun run lint` | TypeScript check (`tsc --noEmit`) |
+| `bun test` or `bun run test` | Run unit/security tests; database and external-service integration tests are skipped by default |
+| `bun run test:integration` | Run PostgreSQL integration tests when `RUN_POSTGRES_INTEGRATION_TESTS=true` and `TEST_SQL_*` are configured |
+| `bun run test:migrations` | Run migration tests when `RUN_POSTGRES_MIGRATION_TESTS=true` and `MIGRATION_TEST_SQL_*` are configured |
 
-**Important:** The managed AI Studio runtime injects its own `SQL_*` variables (Cloud SQL connection). The local `.env` uses Docker Compose networking (`SQL_HOST=postgres`, port 5432). These are completely separate databases.
+Test database hosts must be loopback addresses. Integration database names must end with `_integration_test`; migration database names must end with `_migration_test`. Migration tests apply schema changes and seed synthetic records, so point them only at a newly created disposable database. Do not set these opt-in flags in `.env`.
 
-| Variable | Local Docker Compose | Managed AI Studio Runtime |
-|---|---|---|
-| `SQL_HOST` | `postgres` (container name) | Injected by Cloud SQL connector |
-| `SQL_PORT` | `5432` | Injected by Cloud SQL connector |
-| `SQL_USER` | `postgres` | Injected by Cloud SQL connector |
-| `SQL_PASSWORD` | `postgres` | Injected by Cloud SQL connector |
-| `SQL_DB_NAME` | `incident_intelligence` | Injected by Cloud SQL connector |
-| `SQL_ADMIN_USER` | `postgres` | Injected by Cloud SQL connector |
-| `SQL_ADMIN_PASSWORD` | `postgres` | Injected by Cloud SQL connector |
+## Database migrations
 
-### Preserved Runtime Variables (Injected by AI Studio)
+Version-controlled SQL files and the Drizzle journal are under `drizzle/`. In production, the server applies pending migrations before accepting requests and uses a PostgreSQL advisory lock to prevent concurrent startup migrations. A failed migration prevents normal startup. Local development does not auto-run migrations; after verifying that the configured host and database are disposable/local, apply the checked-in migrations with `bunx drizzle-kit migrate --config=src/db/drizzle.config.ts`.
 
-These are **not** set in `.env.local` — they come from the AI Studio secrets at runtime:
-- `GEMINI_API_KEY`
-- `HINDSIGHT_BASE_URL`
-- `HINDSIGHT_API_KEY`
-- `APP_URL`
-- `CORS_ALLOWED_ORIGINS`
+Always verify the target database before starting the server. Startup migrations modify schema, so local development must use a disposable/local database. Do not run `drizzle-kit push` or test suites against production. `SQL_ADMIN_USER` and `SQL_ADMIN_PASSWORD` are only needed by the Drizzle CLI configuration; the application migration runner uses the normal `SQL_USER` connection.
 
-Copy `.env.local` to `.env` and the preserved runtime variables will remain in your active `.env` if already present.
+## Environment variables
 
----
+| Variable | Purpose |
+|---|---|
+| `PORT`, `NODE_ENV` | HTTP port and runtime mode |
+| `APP_URL`, `CORS_ALLOWED_ORIGINS` | Allowed application origins |
+| `SQL_HOST`, `SQL_PORT`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME` | Application PostgreSQL connection |
+| `SQL_POOL_MAX` | Maximum application pool size |
+| `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD` | Local Drizzle CLI connection only |
+| `GEMINI_API_KEY` | Server-side Gemini access |
+| `HINDSIGHT_BASE_URL`, `HINDSIGHT_API_KEY` | Optional external Hindsight Cloud |
+| `DISABLE_HMR` | Optional Vite development behavior |
+| `TEST_SQL_HOST`, `TEST_SQL_PORT`, `TEST_SQL_USER`, `TEST_SQL_PASSWORD`, `TEST_SQL_DB_NAME` | Explicit loopback PostgreSQL integration-test database (`*_integration_test`) |
+| `MIGRATION_TEST_SQL_HOST`, `MIGRATION_TEST_SQL_PORT`, `MIGRATION_TEST_SQL_USER`, `MIGRATION_TEST_SQL_PASSWORD`, `MIGRATION_TEST_SQL_DB_NAME` | Separate disposable migration-test database (`*_migration_test`) |
+| `RUN_POSTGRES_INTEGRATION_TESTS`, `RUN_POSTGRES_MIGRATION_TESTS` | Explicit opt-in flags for the corresponding PostgreSQL test suites |
+| `RUN_GEMINI_INTEGRATION_TESTS`, `RUN_HINDSIGHT_CLOUD_INTEGRATION_TESTS` | Explicit opt-in flags for isolated external-provider tests |
+| `TEST_GEMINI_API_KEY`, `TEST_HINDSIGHT_BASE_URL`, `TEST_HINDSIGHT_API_KEY` | Optional isolated external integration credentials; enabled only by their explicit test flags |
 
-## 3. Actual `package.json` Scripts
+Firebase web-app settings are read from the local `firebase-applet-config.json` file. Do not place a Firebase service-account private key in this file.
 
-| Command | Underlying Script | Purpose |
-|---|---|---|
-| `npm run dev` | `tsx server.ts` | Start Express + Vite dev server on `PORT` (default `3000`) |
-| `npm start` | `tsx server.ts` | Start Express server (`NODE_ENV=production npm start` serves `dist/`) |
-| `npm run build` | `vite build` | Build production frontend into `dist/` (copies `src/assets`) |
-| `npm run preview` | `vite preview` | Preview built frontend locally |
-| `npm run lint` | `tsc --noEmit` | Run TypeScript type check |
-| `npm run clean` | `rm -rf dist server.js` | Remove build artifacts (POSIX syntax) |
+## Deployment and health
 
-*Note: There is **no** `test` script in `package.json`.*
+The Docker image and Render Blueprint use the existing app and versioned migrations. Review `render.yaml` and the target database/resource references before deployment. Health is exposed at `GET /api/health`; a healthy response does not itself verify Gemini or Hindsight operations.
 
----
-
-## 4. Database Migrations & Backups
-
-### Production Migrations
-
-Version-controlled SQL migrations are generated from `src/db/schema.ts` into `drizzle/`.
-In production, the server applies pending migrations before accepting requests using the
-existing PostgreSQL pool and a session-level advisory lock. Failed migrations prevent startup.
-Do not run `drizzle-kit push` against production.
-
-For a read-only migration tracking check before deployment, temporarily set
-`DB_MIGRATIONS_PREFLIGHT_ONLY=true` in the Render service environment. Startup logs the
-database, migration schema/table state, marker count/timestamp, migration journal/hash
-comparison, and application table counts. It skips migrations, returns `503` for application
-API routes except `GET /api/health`, and closes WebSocket connections. Remove the flag after
-reviewing the logs before enabling production migrations.
-
-### Push Schema (`src/db/drizzle.config.ts`)
-```bash
-npx drizzle-kit push --config=src/db/drizzle.config.ts
-```
-Requires `SQL_HOST`, `SQL_DB_NAME`, `SQL_ADMIN_USER`, and `SQL_ADMIN_PASSWORD` in `.env`.
-
-**Critical:** Only run schema push against the **local development database** (Docker Compose). Never run against the managed AI Studio Cloud SQL database.
-
-### Logical Backup / Restore (from `README.md`)
-```bash
-# Backup (local database)
-PGPASSWORD="$SQL_ADMIN_PASSWORD" pg_dump \
-  -h "$SQL_HOST" -U "$SQL_ADMIN_USER" -d "$SQL_DB_NAME" \
-  -Fc --no-owner --no-acl \
-  -f "backup-incident-ai-$(date -u +%Y%m%dT%H%M%SZ).dump"
-
-# Restore (local database)
-PGPASSWORD="$SQL_ADMIN_PASSWORD" pg_restore \
-  -h "$SQL_HOST" -U "$SQL_ADMIN_USER" -d "$SQL_DB_NAME" \
-  --clean --if-exists --no-owner --no-acl \
-  backup-incident-ai-YYYYMMDDTHHMMSSZ.dump
-```
-After restore, verify connectivity via `GET /api/health?deep=1`.
-
----
-
-## 5. Testing Commands
-
-| Suite | File(s) | Command | Requirements |
-|---|---|---|---|
-| Core unit tests | `tests/core.test.ts` | `npx tsx --test tests/core.test.ts` | None (pure unit) |
-| Security regression tests | `tests/security.test.ts` | `npx tsx --test tests/security.test.ts` | None (pure unit) |
-| Core + Security (CI) | Both above | `npx tsx --test tests/core.test.ts tests/security.test.ts` | None |
-| Live integration suite | `tests/integration.test.ts` | `npx tsx --test tests/integration.test.ts` | Live PostgreSQL + `GEMINI_API_KEY` |
-
-*Note: `tests/core.test.ts` now verifies all 21 exported table names (including `invitations`), canonical AI model allowlist, and Nebula determinism. `tests/security.test.ts` includes single-use `WsTicketStore` verification.*
-
----
-
-## 6. Deployment & CI
-
-### Production Run
-```bash
-npm run build
-NODE_ENV=production npm start
-```
-
-### GitHub Actions (`.github/workflows/ci.yml`)
-Runs on push/PR to `main` on `ubuntu-latest` (Bun 1.2 + Node 22):
-1. `bun install --frozen-lockfile` (matches repository `bun.lock`)
-2. `npm run lint` (`tsc --noEmit`)
-3. `npx tsx --test tests/core.test.ts tests/security.test.ts`
-4. `npm run build` (`vite build`)
-5. Conditional `npx tsx --test tests/integration.test.ts` when `SQL_HOST` and `GEMINI_API_KEY` secrets are configured.
-
-### Docker Compose (`docker-compose.yml` + `Dockerfile` + `.dockerignore`)
-- Multi-stage `Dockerfile` installs locked deps with `oven/bun:1.2-alpine`, builds frontend with `node:22-alpine`, and runs `./node_modules/.bin/tsx server.ts` as the non-root `node` user with an `/api/health` healthcheck.
-- `docker-compose.yml` runs `postgres:18-alpine` (matches AI Studio managed major version) and `app`. The unused `redis:7-alpine` service was removed (Redis is not installed or used by application code).
-
-### Dependency Audit
-- `drizzle-kit@0.31.11` is the latest release on npm and still depends on `@esbuild-kit/esm-loader -> @esbuild-kit/core-utils -> esbuild@0.18.20` (confirmed dev/CLI-only; only imported in `src/db/drizzle.config.ts`). Runtime uses `tsx` → `esbuild@0.28.2`. No unsafe override was added.
-
----
-
-## 7. Verification Checklist
-
-### Local Development
-- [ ] Docker Desktop running
-- [ ] `docker compose up -d postgres` → `postgres (healthy)`
-- [ ] `npx drizzle-kit push --config=src/db/drizzle.config.ts` completes
-- [ ] `npm run dev` starts without errors
-- [ ] `curl http://localhost:3000/api/health?deep=1` returns `databaseConnected: true`
-- [ ] `npm run lint` exits 0
-- [ ] `npm run build` exits 0
-- [ ] `npx tsx --test tests/core.test.ts tests/security.test.ts` → 13/13 pass
-
-### Managed AI Studio Runtime (when deployed)
-- [ ] AI Studio injects `SQL_*` variables from Cloud SQL connector
-- [ ] `GET /api/health?deep=1` returns `databaseConnected: true`
-- [ ] Firebase Google Sign-In works
-- [ ] Hindsight Cloud reachable (if configured)
-- [ ] Nebula 3D engine renders on `/`, `/app/investigator`, `/app/demo`
+GitHub Actions uses Bun for the lockfile, runs the TypeScript check, tests, and production build. Live integration tests should run only when their test database and API credentials are explicitly configured.

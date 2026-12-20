@@ -1,20 +1,14 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool, PoolClient } from 'pg';
 import * as schema from './schema.ts';
+import { resolveDatabaseConfig } from './databaseConfig.ts';
 
 declare global {
   var _postgresPool: Pool | undefined;
 }
 
-// Defaults for local Windows development (Cloud SQL Auth Proxy connects to localhost:5432)
-const defaultSqlHost = process.env['SQL_HOST'] || '127.0.0.1';
-const defaultSqlPort = Number(process.env['SQL_PORT']) || 5432;
-const defaultSqlUser = process.env['SQL_USER'] || 'postgres';
-const defaultSqlDatabase = process.env['SQL_DB_NAME'] || 'incident_intelligence';
-
-// Pool configuration with bounded concurrency
-// Production defaults based on managed Cloud SQL limits
-const POOL_MAX = Number(process.env['SQL_POOL_MAX'] || 15);  // Reduced from 20 to stay within Cloud SQL limits
+const databaseConfig = resolveDatabaseConfig();
+const POOL_MAX = databaseConfig.poolMax;
 const POOL_IDLE_TIMEOUT_MS = 30_000;
 const POOL_CONNECTION_TIMEOUT_MS = 15_000;
 const POOL_QUERY_TIMEOUT_MS = 30_000;
@@ -23,17 +17,12 @@ let poolCreated = false;
 
 export const createPool = () => {
   if (!global._postgresPool) {
-    const host = process.env['SQL_HOST'] ? process.env['SQL_HOST'] : defaultSqlHost;
-    const user = process.env['SQL_USER'] || defaultSqlUser;
-    const password = process.env['SQL_PASSWORD'] || '';
-    const database = process.env['SQL_DB_NAME'] || defaultSqlDatabase;
-
     global._postgresPool = new Pool({
-      host,
-      port: Number(process.env['SQL_PORT']) || defaultSqlPort,
-      user,
-      password,
-      database,
+      host: databaseConfig.host,
+      port: databaseConfig.port,
+      user: databaseConfig.user,
+      password: databaseConfig.password,
+      database: databaseConfig.database,
       max: POOL_MAX,
       idleTimeoutMillis: POOL_IDLE_TIMEOUT_MS,
       connectionTimeoutMillis: POOL_CONNECTION_TIMEOUT_MS,
@@ -121,11 +110,12 @@ export function diagnoseDbConnection(): {
   hasHostEnv: boolean;
   poolStats: ReturnType<typeof getPoolStats>;
 } {
-  const host = process.env['SQL_HOST'] || '127.0.0.1 (default)';
-  const port = Number(process.env['SQL_PORT'] || 5432);
-  const user = process.env['SQL_USER'] || 'postgres (default)';
-  const database = process.env['SQL_DB_NAME'] || 'incident_intelligence (default)';
-  const hasHostEnv = !!process.env['SQL_HOST'];
+  const { host, port, user, database } = databaseConfig;
+  const hasHostEnv =
+    process.env.NODE_ENV === 'test'
+      ? process.env.RUN_POSTGRES_INTEGRATION_TESTS === 'true' ||
+        process.env.RUN_POSTGRES_MIGRATION_TESTS === 'true'
+      : Boolean(process.env.SQL_HOST);
 
   return {
     host,

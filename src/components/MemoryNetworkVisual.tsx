@@ -69,22 +69,22 @@ const NODES: NetworkNode[] = [
 ];
 
 const EDGES: Array<{ from: string; to: string; color: string; dashed?: boolean }> = [
-  { from: 'alert', to: 'hindsight', color: '#22D3EE', dashed: true },
-  { from: 'service', to: 'hindsight', color: '#3B82F6', dashed: true },
-  { from: 'hindsight', to: 'failed', color: '#F87171' },
-  { from: 'hindsight', to: 'resolved', color: '#34D399', dashed: true },
-  { from: 'resolved', to: 'pattern', color: '#2DD4BF' },
-  { from: 'hindsight', to: 'pattern', color: '#22D3EE' },
-  { from: 'alert', to: 'service', color: '#FBBF24' },
+  { from: 'alert', to: 'hindsight', color: '#2563EB', dashed: true },
+  { from: 'service', to: 'hindsight', color: '#1D4ED8', dashed: true },
+  { from: 'hindsight', to: 'failed', color: '#B42318' },
+  { from: 'hindsight', to: 'resolved', color: '#166534', dashed: true },
+  { from: 'resolved', to: 'pattern', color: '#0F766E' },
+  { from: 'hindsight', to: 'pattern', color: '#2563EB' },
+  { from: 'alert', to: 'service', color: '#A15C07' },
 ];
 
 const TONE_HEX: Record<NetworkNode['tone'], string> = {
-  cyan: '#22D3EE',
-  teal: '#2DD4BF',
-  blue: '#3B82F6',
-  warning: '#FBBF24',
-  resolved: '#34D399',
-  critical: '#F87171',
+  cyan: '#2563EB',
+  teal: '#0F766E',
+  blue: '#1D4ED8',
+  warning: '#A15C07',
+  resolved: '#166534',
+  critical: '#B42318',
 };
 
 export function MemoryNetworkVisual() {
@@ -94,20 +94,20 @@ export function MemoryNetworkVisual() {
   const nodeMap = new Map(NODES.map((n) => [n.id, n]));
 
   return (
-    <div className="relative w-full h-full min-h-[380px] rounded-2xl overflow-hidden bg-[#0A1020] border border-slate-700/35">
+    <div className="relative w-full h-full min-h-[380px] rounded-2xl overflow-hidden bg-[#FAF8F4] border border-slate-700/35">
       {/* Subtle photographic texture layer from existing generated topology asset */}
       <img
         src="/src/assets/images/hero_incident_topology_1797581428304.jpg"
         alt="Abstract distributed incident topology"
         referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover opacity-20 mix-blend-luminosity"
+        className="absolute inset-0 w-full h-full object-cover opacity-10 mix-blend-luminosity"
       />
       <div className="absolute inset-0 bg-grid-subtle opacity-70" />
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
           background:
-            'radial-gradient(circle at 52% 48%, rgba(34,211,238,0.14), transparent 55%), linear-gradient(180deg, rgba(7,11,20,0.45) 0%, rgba(7,11,20,0.1) 50%, rgba(7,11,20,0.88) 100%)',
+            'radial-gradient(circle at 52% 48%, rgba(37,99,235,0.07), transparent 58%), linear-gradient(180deg, rgba(250,248,244,0.12) 0%, rgba(250,248,244,0.38) 50%, rgba(250,248,244,0.88) 100%)',
         }}
       />
 
@@ -120,8 +120,8 @@ export function MemoryNetworkVisual() {
       >
         <defs>
           <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#3B82F6" stopOpacity="0.04" />
+            <stop offset="0%" stopColor="#2563EB" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#0F766E" stopOpacity="0.035" />
           </linearGradient>
         </defs>
 
@@ -142,7 +142,7 @@ export function MemoryNetworkVisual() {
           rx="155"
           ry="78"
           fill="none"
-          stroke="rgba(45,212,191,0.14)"
+          stroke="rgba(15,118,110,0.12)"
           strokeWidth="1"
           strokeDasharray="4 6"
           transform="rotate(-8 310 196)"
@@ -179,9 +179,19 @@ export function MemoryNetworkVisual() {
           return (
             <g
               key={node.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`${node.category}: ${node.label}. ${node.detail}`}
+              aria-pressed={isActive}
               onClick={() => setActiveId(node.id)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  setActiveId(node.id);
+                }
+              }}
               onMouseEnter={() => setActiveId(node.id)}
-              className="cursor-pointer"
+              className="cursor-pointer focus:outline focus:outline-2 focus:outline-[#22D3EE]"
               style={{ transition: 'transform 180ms ease' }}
             >
               {isActive && (
@@ -200,7 +210,7 @@ export function MemoryNetworkVisual() {
                 cx={node.x}
                 cy={node.y}
                 r={r}
-                fill="#0D1627"
+                fill="#FFFFFF"
                 stroke={hex}
                 strokeWidth={isActive ? 2.2 : 1.5}
               />
@@ -209,7 +219,7 @@ export function MemoryNetworkVisual() {
                 x={node.x}
                 y={node.y + r + 16}
                 textAnchor="middle"
-                fill={isActive ? '#F4F7FB' : '#9BAEC5'}
+                fill={isActive ? '#18181B' : '#52525B'}
                 fontSize={isCore ? '11.5' : '10.5'}
                 fontFamily="JetBrains Mono, monospace"
                 fontWeight={isActive ? '600' : '400'}

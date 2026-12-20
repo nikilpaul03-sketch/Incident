@@ -335,7 +335,7 @@ export function RunbooksPage() {
                     <p className="text-xs text-[#9BAEC5] mt-1 line-clamp-2">{rb.summary}</p>
                     <div className="h-1 rounded-full bg-[#070B14] overflow-hidden mt-3" aria-hidden="true">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#22D3EE] to-[#34D399]"
+                        className="h-full rounded-full bg-[#0F766E]"
                         style={{ width: `${score}%` }}
                       />
                     </div>
@@ -368,7 +368,7 @@ export function RunbooksPage() {
                     <div className="pt-1.5 flex items-center gap-3">
                       <div className="h-1.5 flex-1 max-w-xs rounded-full bg-[#070B14] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#22D3EE] to-[#34D399]"
+                          className="h-full rounded-full bg-[#0F766E]"
                           style={{
                             width: `${Math.max(0, Math.min(100, activeRunbook.effectivenessScore))}%`,
                           }}

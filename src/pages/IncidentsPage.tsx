@@ -263,7 +263,7 @@ export function IncidentsPage() {
 
       {/* Filters Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           <div className="flex items-center gap-1 p-1 bg-[#101827] border border-slate-800/80 rounded-lg overflow-x-auto max-w-full">
             {['all', 'open', 'investigating', 'mitigated', 'resolved'].map((st) => (
               <button

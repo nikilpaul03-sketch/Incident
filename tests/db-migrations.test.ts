@@ -16,6 +16,10 @@ import { organizations, users } from '../src/db/schema.ts';
 const runPostgresMigrationTests =
   process.env['RUN_POSTGRES_MIGRATION_TESTS'] === 'true';
 
+if (runPostgresMigrationTests && process.env.NODE_ENV !== 'test') {
+  throw new Error('PostgreSQL migration tests require NODE_ENV=test.');
+}
+
 test(
   'PostgreSQL 18 migration startup is transactional, concurrent-safe, and workspace seeding is retry-safe',
   { skip: !runPostgresMigrationTests },

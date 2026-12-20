@@ -13,8 +13,22 @@ import {
   wrapUntrustedTelemetry,
 } from '../lib/security.ts';
 
+function getGeminiApiKey(): string | undefined {
+  if (process.env.NODE_ENV !== 'test') return process.env.GEMINI_API_KEY;
+  if (process.env.RUN_GEMINI_INTEGRATION_TESTS !== 'true') return undefined;
+  if (process.env.RUN_POSTGRES_INTEGRATION_TESTS !== 'true') {
+    throw new Error('Gemini integration tests require PostgreSQL integration tests.');
+  }
+  const testApiKey = process.env.TEST_GEMINI_API_KEY?.trim();
+  if (!testApiKey) {
+    throw new Error('TEST_GEMINI_API_KEY is required for Gemini integration tests.');
+  }
+  return testApiKey;
+}
+
+const geminiApiKey = getGeminiApiKey();
 const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
+  apiKey: geminiApiKey,
   httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
 });
 
@@ -134,7 +148,7 @@ export function getGeminiCircuitState() {
 }
 
 export function isGeminiConfigured(): boolean {
-  return Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+  return Boolean(geminiApiKey && geminiApiKey !== 'MY_GEMINI_API_KEY');
 }
 
 function assertGeminiAvailable(): void {

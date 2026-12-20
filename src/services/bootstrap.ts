@@ -16,7 +16,8 @@ import {
   runbookVersions,
   services,
 } from '../db/schema.ts';
-import { retainMemory } from './hindsight.ts';
+import { isExternalHindsightConfigured, retainMemory } from './hindsight.ts';
+import { isGeminiConfigured } from './gemini.ts';
 import { DEFAULT_AI_MODEL } from '../lib/aiConfig.ts';
 
 const WORKSPACE_SEED_LOCK_NAMESPACE = 1_229_805_899;
@@ -128,14 +129,14 @@ export async function ensureWorkspaceSeeded(
         organizationId,
         provider: 'hindsight',
         displayName: 'Hindsight Memory Engine',
-        status: process.env.HINDSIGHT_BASE_URL ? 'connected' : 'local_mode',
+        status: isExternalHindsightConfigured() ? 'connected' : 'local_mode',
         configJson: { bankId, vectorModel: 'gemini-embedding-2' },
       },
       {
         organizationId,
         provider: 'gemini',
         displayName: 'Gemini Reasoning Engine',
-        status: process.env.GEMINI_API_KEY ? 'connected' : 'disconnected',
+        status: isGeminiConfigured() ? 'connected' : 'disconnected',
         configJson: { model: DEFAULT_AI_MODEL },
       },
     ]);

@@ -38,16 +38,16 @@ interface AnalyticsResponse {
 }
 
 const SEVERITY_COLORS: Record<string, string> = {
-  critical: '#F87171',
-  high: '#FBBF24',
-  medium: '#22D3EE',
-  low: '#64748B',
+  critical: '#B42318',
+  high: '#A15C07',
+  medium: '#2563EB',
+  low: '#71717A',
 };
 
 const OUTCOME_COLORS: Record<string, string> = {
-  Worked: '#34D399',
-  Failed: '#F87171',
-  Partial: '#FBBF24',
+  Worked: '#166534',
+  Failed: '#B42318',
+  Partial: '#A15C07',
 };
 
 function AnalyticsSkeleton() {
@@ -205,27 +205,27 @@ export function AnalyticsPage() {
               <AreaChart data={data.timelineTrend ?? []}>
                 <defs>
                   <linearGradient id="mttrGradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#22D3EE" stopOpacity={0.32} />
-                    <stop offset="95%" stopColor="#22D3EE" stopOpacity={0} />
+                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.24} />
+                    <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="key" stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
-                <YAxis stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+                <CartesianGrid stroke="#E6E1D7" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="key" stroke="#71717A" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="#71717A" fontSize={11} tickLine={false} axisLine={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#101827',
-                    borderColor: '#1E293B',
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#DCD7CC',
                     borderRadius: '8px',
                     fontSize: '12px',
-                    color: '#F4F7FB',
+                    color: '#18181B',
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="mttrMinutes"
                   name="Recovery (min)"
-                  stroke="#22D3EE"
+                  stroke="#2563EB"
                   strokeWidth={2}
                   fill="url(#mttrGradient)"
                 />
@@ -250,16 +250,16 @@ export function AnalyticsPage() {
           <div className="h-64 min-h-[256px]">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
               <BarChart data={data.severityCounts ?? []}>
-                <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" vertical={false} />
+                <CartesianGrid stroke="#E6E1D7" strokeDasharray="3 3" vertical={false} />
                 <XAxis
                   dataKey="severity"
-                  stroke="#64748B"
+                  stroke="#71717A"
                   fontSize={11}
                   tickLine={false}
                   axisLine={false}
                 />
                 <YAxis
-                  stroke="#64748B"
+                  stroke="#71717A"
                   fontSize={11}
                   allowDecimals={false}
                   tickLine={false}
@@ -267,18 +267,18 @@ export function AnalyticsPage() {
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#101827',
-                    borderColor: '#1E293B',
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#DCD7CC',
                     borderRadius: '8px',
                     fontSize: '12px',
-                    color: '#F4F7FB',
+                    color: '#18181B',
                   }}
                 />
                 <Bar dataKey="count" name="Incidents" radius={[6, 6, 0, 0]}>
                   {(data.severityCounts ?? []).map((entry) => (
                     <Cell
                       key={entry.severity}
-                      fill={SEVERITY_COLORS[entry.severity] ?? '#3B82F6'}
+                      fill={SEVERITY_COLORS[entry.severity] ?? '#2563EB'}
                     />
                   ))}
                 </Bar>
@@ -308,23 +308,23 @@ export function AnalyticsPage() {
           <div className="h-56 min-h-[224px]">
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
               <BarChart data={data.outcomeStats ?? []} layout="vertical">
-                <CartesianGrid stroke="#1E293B" strokeDasharray="3 3" horizontal={false} />
-                <XAxis type="number" stroke="#64748B" fontSize={11} allowDecimals={false} axisLine={false} tickLine={false} />
-                <YAxis type="category" dataKey="outcome" stroke="#9BAEC5" fontSize={12} width={64} axisLine={false} tickLine={false} />
+                <CartesianGrid stroke="#E6E1D7" strokeDasharray="3 3" horizontal={false} />
+                <XAxis type="number" stroke="#71717A" fontSize={11} allowDecimals={false} axisLine={false} tickLine={false} />
+                <YAxis type="category" dataKey="outcome" stroke="#52525B" fontSize={12} width={64} axisLine={false} tickLine={false} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#101827',
-                    borderColor: '#1E293B',
+                    backgroundColor: '#FFFFFF',
+                    borderColor: '#DCD7CC',
                     borderRadius: '8px',
                     fontSize: '12px',
-                    color: '#F4F7FB',
+                    color: '#18181B',
                   }}
                 />
                 <Bar dataKey="count" name="Attempts" radius={[0, 6, 6, 0]} barSize={24}>
                   {(data.outcomeStats ?? []).map((entry) => (
                     <Cell
                       key={entry.outcome}
-                      fill={OUTCOME_COLORS[entry.outcome] ?? '#22D3EE'}
+                      fill={OUTCOME_COLORS[entry.outcome] ?? '#2563EB'}
                     />
                   ))}
                 </Bar>
@@ -360,7 +360,7 @@ export function AnalyticsPage() {
                     </div>
                     <div className="h-1.5 rounded-full bg-[#070B14] overflow-hidden">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#22D3EE] to-[#3B82F6]"
+                        className="h-full rounded-full bg-[#2563EB]"
                         style={{ width: `${pct}%` }}
                       />
                     </div>

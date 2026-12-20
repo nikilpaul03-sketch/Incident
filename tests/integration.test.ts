@@ -23,14 +23,23 @@ import {
   retainMemory,
 } from '../src/services/hindsight.ts';
 
-test('Live Cloud SQL PostgreSQL connectivity and schema check', async () => {
+const runPostgresIntegrationTests =
+  process.env['RUN_POSTGRES_INTEGRATION_TESTS'] === 'true';
+
+if (runPostgresIntegrationTests && process.env.NODE_ENV !== 'test') {
+  throw new Error('PostgreSQL integration tests require NODE_ENV=test.');
+}
+
+test('Local PostgreSQL integration connectivity and schema check', {
+  skip: !runPostgresIntegrationTests,
+}, async () => {
   const res = await db.execute(sql`SELECT 1 AS ok`);
   assert.ok(res.rows.length > 0, 'Expected SELECT 1 to return a row');
 });
 
 test(
-  'End-to-end incident lifecycle, Gemini agent RCA, Hindsight retain/recall/reflect, and tenant isolation',
-  { timeout: 60000 },
+  'Incident lifecycle, memory retain/recall/reflect, and tenant isolation',
+  { skip: !runPostgresIntegrationTests, timeout: 60000 },
   async () => {
     const suffix = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
     let orgAId: number | null = null;

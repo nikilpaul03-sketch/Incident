@@ -242,26 +242,26 @@ export function DemoPage() {
                 <AreaChart data={progressionData}>
                   <defs>
                     <linearGradient id="demoConf" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#22D3EE" stopOpacity={0.3} />
-                      <stop offset="100%" stopColor="#22D3EE" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#2563EB" stopOpacity={0.24} />
+                      <stop offset="100%" stopColor="#2563EB" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <XAxis dataKey="interaction" stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
-                  <YAxis domain={[0, 100]} stroke="#64748B" fontSize={11} tickLine={false} axisLine={false} />
+                  <XAxis dataKey="interaction" stroke="#71717A" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis domain={[0, 100]} stroke="#71717A" fontSize={11} tickLine={false} axisLine={false} />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: '#0A1020',
-                      borderColor: 'rgba(148,163,184,0.2)',
+                      backgroundColor: '#FFFFFF',
+                      borderColor: '#DCD7CC',
                       borderRadius: '8px',
                       fontSize: '12px',
-                      color: '#F4F7FB',
+                      color: '#18181B',
                     }}
                   />
                   <Area
                     type="monotone"
                     dataKey="confidence"
                     name="Top Confidence %"
-                    stroke="#22D3EE"
+                    stroke="#2563EB"
                     strokeWidth={2}
                     fill="url(#demoConf)"
                   />

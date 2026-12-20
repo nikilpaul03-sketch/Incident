@@ -107,9 +107,9 @@ export function NebulaCanvas({
 
   const scrimBackground =
     scrim === 'hero'
-      ? 'radial-gradient(ellipse 68% 72% at 24% 48%, rgba(7, 11, 20, 0.84) 0%, rgba(7, 11, 20, 0.42) 55%, rgba(7, 11, 20, 0.72) 100%)'
+      ? 'radial-gradient(ellipse 68% 72% at 24% 48%, rgba(250, 248, 244, 0.96) 0%, rgba(250, 248, 244, 0.84) 55%, rgba(250, 248, 244, 0.94) 100%)'
       : scrim === 'soft'
-        ? 'radial-gradient(ellipse 75% 75% at 50% 50%, rgba(7, 11, 20, 0.48) 0%, rgba(7, 11, 20, 0.86) 100%)'
+        ? 'radial-gradient(ellipse 75% 75% at 50% 50%, rgba(250, 248, 244, 0.9) 0%, rgba(250, 248, 244, 0.97) 100%)'
         : undefined;
 
   return (
@@ -117,14 +117,14 @@ export function NebulaCanvas({
       className={`pointer-events-none select-none overflow-hidden ${className}`}
       aria-hidden="true"
     >
-      {/* Graceful static fallback matching exact Nebula #25b8ff / #b04dff palette */}
+      {/* Keep the fallback decorative and quiet against the light workspace palette. */}
       <div
         className={`absolute inset-0 transition-opacity duration-700 ${
           status === 'ready' ? 'opacity-25' : 'opacity-100'
         }`}
         style={{
           background:
-            'radial-gradient(circle at 68% 42%, rgba(37, 184, 255, 0.16) 0%, rgba(176, 77, 255, 0.10) 32%, rgba(7, 11, 20, 0) 68%), radial-gradient(circle at 28% 66%, rgba(176, 77, 255, 0.10) 0%, rgba(37, 184, 255, 0.05) 36%, rgba(7, 11, 20, 0) 64%)',
+            'radial-gradient(circle at 68% 42%, rgba(37, 99, 235, 0.08) 0%, rgba(37, 99, 235, 0.035) 32%, rgba(250, 248, 244, 0) 68%), radial-gradient(circle at 28% 66%, rgba(15, 118, 110, 0.045) 0%, rgba(37, 99, 235, 0.025) 36%, rgba(250, 248, 244, 0) 64%)',
         }}
       />
 

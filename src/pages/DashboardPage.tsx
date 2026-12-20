@@ -11,13 +11,34 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react';
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { api, type IncidentRecord, type MemoryRecord, type RecommendationRecord } from '../lib/api.ts';
 import { useAuth } from '../context/AuthContext.tsx';
 import { PageTransition } from '../components/PageTransition.tsx';
 import { SeverityIndicator, StatusText, formatRelativeTime } from '../components/StatusText.tsx';
 
 interface DashboardOverview {
+  kpis: {
+    totalIncidents: number;
+    activeIncidents: number;
+    criticalIncidents: number;
+    investigatingIncidents: number;
+    resolvedIncidents: number;
+  };
   incidents: IncidentRecord[];
+  severityCounts: Array<{ severity: string; count: number }>;
+  incidentTrend: Array<{ date: string; label: string; count: number }>;
   services: Array<{ id: number; name: string; healthStatus: string }>;
   recentEvents: Array<{ id: number; summary: string; actorName: string; createdAt: string }>;
   recentMemories: MemoryRecord[];
@@ -35,15 +56,18 @@ function MetricCard({
   tone: string;
 }) {
   return (
-    <div className="surface-panel rounded-xl p-5 flex items-center justify-between gap-4 min-w-0">
+    <div
+      className="surface-panel rounded-xl p-5 border border-[#DCD7CC] flex items-center justify-between gap-4 min-w-0"
+      style={{ borderTopColor: tone }}
+    >
       <div className="min-w-0 space-y-2">
-        <p className="text-sm text-[#9BAEC5]">{label}</p>
-        <p className="font-display text-3xl font-semibold tracking-tight tabular-nums text-[#F4F7FB]">
+        <p className="text-[11px] font-medium text-[#52525B] uppercase tracking-wider">{label}</p>
+        <p className="font-display text-2xl font-semibold tracking-tight tabular-nums text-[#18181B]">
           {value}
         </p>
       </div>
-      <span className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: `${tone}18`, color: tone }}>
-        <Icon className="w-5 h-5" aria-hidden="true" />
+      <span className="w-10 h-10 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: `${tone}18` }}>
+        <Icon className="w-5 h-5" style={{ color: tone }} aria-hidden="true" />
       </span>
     </div>
   );
@@ -69,10 +93,6 @@ export function DashboardPage() {
   const services = overview?.services ?? [];
   const recentEvents = overview?.recentEvents ?? [];
   const recentMemories = overview?.recentMemories ?? [];
-  const openCount = allIncidents?.filter((incident) => incident.status !== 'resolved').length;
-  const criticalCount = allIncidents?.filter((incident) => incident.severity === 'critical').length;
-  const investigatingCount = allIncidents?.filter((incident) => incident.status === 'investigating').length;
-  const resolvedCount = allIncidents?.filter((incident) => incident.status === 'resolved').length;
   const nextIncident = allIncidents?.find((incident) => incident.status !== 'resolved');
 
   const recommendationQuery = useQuery({
@@ -117,15 +137,15 @@ export function DashboardPage() {
   if (overviewQuery.isLoading) {
     return (
       <div className="space-y-6" aria-label="Loading overview" aria-busy="true">
-        <div className="h-10 w-64 rounded-lg bg-[#111C2C] animate-pulse" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map((item) => (
-            <div key={item} className="h-28 rounded-xl bg-[#111C2C] animate-pulse" />
+        <div className="h-10 w-64 rounded-lg bg-[#F4F1EA] animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+          {[1, 2, 3, 4, 5].map((item) => (
+            <div key={item} className="h-28 rounded-xl bg-[#F4F1EA] animate-pulse" />
           ))}
         </div>
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-5">
-          <div className="h-80 xl:col-span-2 rounded-xl bg-[#111C2C] animate-pulse" />
-          <div className="h-80 rounded-xl bg-[#111C2C] animate-pulse" />
+          <div className="h-80 xl:col-span-2 rounded-xl bg-[#F4F1EA] animate-pulse" />
+          <div className="h-80 rounded-xl bg-[#F4F1EA] animate-pulse" />
         </div>
       </div>
     );
@@ -147,9 +167,6 @@ export function DashboardPage() {
       </div>
     );
   }
-
-  const countValue = (value: number | undefined) =>
-    incidentsQuery.isLoading ? '—' : value ?? '—';
 
   return (
     <PageTransition className="space-y-6">
@@ -193,15 +210,139 @@ export function DashboardPage() {
 
       {incidentsQuery.isError && (
         <div className="p-3 rounded-lg border border-amber-400/30 bg-amber-950/20 text-sm text-amber-100" role="status">
-          Incident totals are temporarily unavailable. Recent activity below may still be shown.
+          Recent incident details and alerts are temporarily unavailable. Workspace totals remain current.
         </div>
       )}
 
-      <section aria-label="Incident summary" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <MetricCard label="Open incidents" value={countValue(openCount)} icon={ShieldAlert} tone="#FBBF24" />
-        <MetricCard label="Critical incidents" value={countValue(criticalCount)} icon={CircleAlert} tone="#F87171" />
-        <MetricCard label="Investigations in progress" value={countValue(investigatingCount)} icon={BrainCircuit} tone="#22D3EE" />
-        <MetricCard label="Resolved incidents" value={countValue(resolvedCount)} icon={CircleCheck} tone="#34D399" />
+      <section aria-label="Incident summary" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+        <MetricCard label="Total incidents" value={overview.kpis.totalIncidents} icon={Activity} tone="#2563EB" />
+        <MetricCard label="Open incidents" value={overview.kpis.activeIncidents} icon={ShieldAlert} tone="#A15C07" />
+        <MetricCard label="Critical incidents" value={overview.kpis.criticalIncidents} icon={CircleAlert} tone="#B42318" />
+        <MetricCard label="Investigations in progress" value={overview.kpis.investigatingIncidents} icon={BrainCircuit} tone="#0F766E" />
+        <MetricCard label="Resolved incidents" value={overview.kpis.resolvedIncidents} icon={CircleCheck} tone="#166534" />
+      </section>
+
+      <section aria-label="Incident trends and severity" className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <div className="surface-panel rounded-xl p-5 space-y-4">
+          <div>
+            <h2 className="font-display text-base font-semibold text-[#F4F7FB]">Incident trend</h2>
+            <p className="text-xs text-[#7F91A9] mt-1">Reported incidents over the last 14 days</p>
+          </div>
+          {overview.incidentTrend.every((day) => day.count === 0) ? (
+            <div className="h-56 flex items-center justify-center text-sm text-[#8293A8] text-center">
+              Incident activity will appear here as reports are created.
+            </div>
+          ) : (
+            <div className="h-56 min-h-[224px]">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
+                <AreaChart data={overview.incidentTrend}>
+                  <CartesianGrid stroke="#E6E1D7" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" stroke="#71717A" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#71717A" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      borderColor: '#DCD7CC',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                      color: '#18181B',
+                    }}
+                    labelFormatter={(label, payload) => payload[0]?.payload.date ?? label}
+                  />
+                  <Area type="monotone" dataKey="count" name="Incidents" stroke="#2563EB" strokeWidth={2} fill="#EEF3FE" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+
+        <div className="surface-panel rounded-xl p-5 space-y-4">
+          <div>
+            <h2 className="font-display text-base font-semibold text-[#F4F7FB]">Severity distribution</h2>
+            <p className="text-xs text-[#7F91A9] mt-1">All active and resolved incidents</p>
+          </div>
+          {overview.kpis.totalIncidents === 0 ? (
+            <div className="h-56 flex items-center justify-center text-sm text-[#8293A8] text-center">
+              Severity details will appear when incidents are reported.
+            </div>
+          ) : (
+            <div className="h-56 min-h-[224px]">
+              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
+                <BarChart data={overview.severityCounts}>
+                  <CartesianGrid stroke="#E6E1D7" strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="severity" stroke="#71717A" fontSize={11} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#71717A" fontSize={11} allowDecimals={false} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      borderColor: '#DCD7CC',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                      color: '#18181B',
+                    }}
+                  />
+                  <Bar dataKey="count" name="Incidents" radius={[6, 6, 0, 0]}>
+                    {overview.severityCounts.map((entry) => (
+                      <Cell
+                        key={entry.severity}
+                        fill={{
+                          critical: '#B42318',
+                          high: '#A15C07',
+                          medium: '#2563EB',
+                          low: '#71717A',
+                        }[entry.severity] ?? '#2563EB'}
+                      />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="surface-panel rounded-xl overflow-hidden" aria-labelledby="service-health-heading">
+        <div className="px-5 py-4 border-b border-slate-800/70 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="service-health-heading" className="font-display text-base font-semibold text-[#F4F7FB]">
+              Service health
+            </h2>
+            <p className="text-xs text-[#7F91A9] mt-1">
+              Current status from your workspace service registry
+            </p>
+          </div>
+          <Link to="/app/team" className="text-sm text-[#22D3EE] hover:text-cyan-200 inline-flex items-center gap-1">
+            Service ownership <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        </div>
+        {services.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-[#8293A8]">
+            No services have been registered in this workspace yet.
+          </p>
+        ) : (
+          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-800/60">
+            {services.slice(0, 6).map((service) => (
+              <li key={service.id} className="px-5 py-3.5 flex items-center justify-between gap-3">
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      service.healthStatus === 'outage'
+                        ? 'bg-red-700'
+                        : service.healthStatus === 'degraded'
+                          ? 'bg-amber-700'
+                          : service.healthStatus === 'healthy'
+                            ? 'bg-emerald-700'
+                            : 'bg-stone-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="text-sm font-medium text-[#F4F7FB] truncate">{service.name}</span>
+                </span>
+                <StatusText status={service.healthStatus} />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="grid grid-cols-1 xl:grid-cols-3 gap-5">

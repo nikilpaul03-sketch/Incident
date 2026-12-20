@@ -21,6 +21,38 @@ const hindsightBreaker = new ExternalCircuitBreaker('hindsight_cloud', {
   cooldownMs: 30_000,
 });
 
+interface HindsightCredentials {
+  baseUrl: string;
+  apiKey: string;
+}
+
+function getHindsightCredentials(): HindsightCredentials | null {
+  if (process.env.NODE_ENV === 'test') {
+    if (process.env.RUN_HINDSIGHT_CLOUD_INTEGRATION_TESTS !== 'true') return null;
+    if (process.env.RUN_POSTGRES_INTEGRATION_TESTS !== 'true') {
+      throw new Error('Hindsight Cloud tests require PostgreSQL integration tests.');
+    }
+    const baseUrl = process.env.TEST_HINDSIGHT_BASE_URL?.trim();
+    const apiKey = process.env.TEST_HINDSIGHT_API_KEY?.trim();
+    if (!baseUrl || !apiKey) {
+      throw new Error(
+        'TEST_HINDSIGHT_BASE_URL and TEST_HINDSIGHT_API_KEY are required for Hindsight Cloud tests.',
+      );
+    }
+    return { baseUrl, apiKey };
+  }
+
+  const baseUrl = process.env.HINDSIGHT_BASE_URL?.trim();
+  const apiKey = process.env.HINDSIGHT_API_KEY?.trim();
+  return baseUrl && apiKey ? { baseUrl, apiKey } : null;
+}
+
+function requireHindsightCredentials(): HindsightCredentials {
+  const credentials = getHindsightCredentials();
+  if (!credentials) throw new Error('External Hindsight credentials are not configured.');
+  return credentials;
+}
+
 // Demo bank provisioning cache to avoid repeated provisioning attempts
 const provisionedDemoBanks = new Map<string, { provisioned: boolean; attempted: boolean }>();
 
@@ -63,7 +95,7 @@ export async function ensureDemoBankProvisioned(
   // When Hindsight Cloud is configured, verify the production bank exists
   // before attempting demo bank provisioning
   try {
-    const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
+    const base = validateHindsightUrl(requireHindsightCredentials().baseUrl);
 
     // First check if the production bank exists
     const prodStatsUrl = new URL(
@@ -167,9 +199,7 @@ export interface ExternalRetainResponseSummary {
 }
 
 export function isExternalHindsightConfigured(): boolean {
-  const base = process.env.HINDSIGHT_BASE_URL?.trim();
-  const key = process.env.HINDSIGHT_API_KEY?.trim();
-  return Boolean(base && key);
+  return getHindsightCredentials() !== null;
 }
 
 function validateHindsightUrl(rawUrl: string): URL {
@@ -187,7 +217,7 @@ function validateHindsightUrl(rawUrl: string): URL {
 function hindsightHeaders(): Record<string, string> {
   return {
     'Content-Type': 'application/json',
-    Authorization: `Bearer ${process.env.HINDSIGHT_API_KEY}`,
+    Authorization: `Bearer ${requireHindsightCredentials().apiKey}`,
   };
 }
 
@@ -215,7 +245,7 @@ export async function checkHindsightConnectivity(bankId: string): Promise<{
   }
 
   try {
-    const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
+    const base = validateHindsightUrl(requireHindsightCredentials().baseUrl);
     const endpoint = new URL('/health', base);
     const response = await fetch(endpoint.toString(), {
       method: 'GET',
@@ -426,7 +456,7 @@ export async function retainMemory(params: {
     externalError = 'External Hindsight circuit breaker open after repeated errors; stored in PostgreSQL fallback.';
   } else if (isExternalHindsightConfigured()) {
     try {
-      const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
+      const base = validateHindsightUrl(requireHindsightCredentials().baseUrl);
       const endpoint = new URL(
         `/v1/default/banks/${encodeURIComponent(params.bankId)}/memories`,
         base,
@@ -585,7 +615,7 @@ export async function recallMemories(params: {
     externalError = 'External Hindsight circuit breaker open; using PostgreSQL vector fallback.';
   } else if (isExternalHindsightConfigured()) {
     try {
-      const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
+      const base = validateHindsightUrl(requireHindsightCredentials().baseUrl);
       const endpoint = new URL(
         `/v1/default/banks/${encodeURIComponent(params.bankId)}/memories/recall`,
         base,
@@ -779,7 +809,7 @@ export async function reflectOnMemories(params: {
     externalReflectError = 'External Hindsight circuit breaker open; skipping external reflection.';
   } else if (isExternalHindsightConfigured()) {
     try {
-      const base = validateHindsightUrl(process.env.HINDSIGHT_BASE_URL!);
+      const base = validateHindsightUrl(requireHindsightCredentials().baseUrl);
       const endpoint = new URL(
         `/v1/default/banks/${encodeURIComponent(params.bankId)}/reflect`,
         base,

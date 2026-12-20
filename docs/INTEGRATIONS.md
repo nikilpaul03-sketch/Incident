@@ -8,7 +8,7 @@ Documents the verified external and persistence integrations across the reposito
 
 - **Client SDK (`src/lib/firebase.ts`, `src/lib/authController.ts`, `src/context/AuthContext.tsx`):**
   - Package: `firebase ^13.5.1`.
-  - Config source: `firebase-applet-config.json` (contains `projectId`, `appId`, `apiKey`, `authDomain`, `firestoreDatabaseId`, `storageBucket`, `messagingSenderId`, `measurementId`, `oAuthClientId`, `recaptchaSiteKey`).
+  - Config source: local `firebase-applet-config.json`, created from the placeholder-only `firebase-applet-config.example.json` template. The ZIP omits the actual config and includes no Firebase API key.
   - Uses `GoogleAuthProvider` with `prompt: 'select_account'`.
   - Singleton `AuthController` enforces an in-flight mutex (preventing `auth/cancelled-popup-request`), sets `browserLocalPersistence`, uses `signInWithRedirect` + `getRedirectResult()` on mobile/embedded browsers, and `signInWithPopup` on desktop with clear error mapping.
   - `authFetch()` injects `Authorization: Bearer <token>` and refreshes the token once on `401`.
@@ -71,17 +71,17 @@ Documents the verified external and persistence integrations across the reposito
 
 ---
 
-## 4. PostgreSQL (Cloud SQL) & Drizzle ORM
+## 4. PostgreSQL & Drizzle ORM
 
 - Packages: `pg ^8.23.1`, `drizzle-orm ^0.45.4`, `drizzle-kit ^0.31.11`.
 - Runtime pool (`src/db/index.ts`): uses `SQL_HOST`, `SQL_USER`, `SQL_PASSWORD`, `SQL_DB_NAME`, `max: 10`, `connectionTimeoutMillis: 15000`, singleton cached on `global._postgresPool`.
 - Drizzle CLI (`src/db/drizzle.config.ts`): requires `SQL_HOST`, `SQL_DB_NAME`, `SQL_ADMIN_USER`, `SQL_ADMIN_PASSWORD`; `schema: './src/db/schema.ts'`, `out: './drizzle'`, `ssl: false`.
 - Schema: 21 normalized tables (see [ARCHITECTURE.md](ARCHITECTURE.md)).
-- Health probe: `GET /api/health?deep=1` executes `SELECT 1`.
+- Health probe: `GET /api/health?deep=1` executes `SELECT 1` and reports connectivity status without returning database configuration, raw errors, or Hindsight response details. Safe SQLSTATE diagnostics are server-log-only in development.
 
 ---
 
 ## 5. Reserved / Unused Configuration
 
-- `GROQ_API_KEY` appears in `.env.example` as optional/reserved for hybrid benchmarking; it is not referenced in runtime code.
-- `redis:7-alpine` appears in `docker-compose.yml`; Redis is not installed in `package.json` or used in runtime code (only mentioned inside a seeded runbook title/content in `src/services/bootstrap.ts`).
+- `GROQ_API_KEY` is not referenced by runtime code and is not included in the environment template.
+- Redis is not installed in `package.json` or used in runtime code; it is mentioned only in seeded runbook content.

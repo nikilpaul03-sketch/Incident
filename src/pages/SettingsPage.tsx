@@ -158,16 +158,18 @@ export function SettingsPage() {
             className="space-y-3.5"
           >
             <div>
-              <label className="block text-xs text-[#9BAEC5] mb-1.5">Display Name</label>
+              <label htmlFor="profile-display-name" className="block text-xs text-[#9BAEC5] mb-1.5">Display Name</label>
               <input
+                id="profile-display-name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus:outline-none focus:border-[#22D3EE]"
               />
             </div>
             <div>
-              <label className="block text-xs text-[#9BAEC5] mb-1.5">Operational Title</label>
+              <label htmlFor="profile-operational-title" className="block text-xs text-[#9BAEC5] mb-1.5">Operational Title</label>
               <input
+                id="profile-operational-title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-lg bg-[#070B14] border border-slate-700/80 text-sm text-[#F4F7FB] focus:outline-none focus:border-[#22D3EE]"
@@ -195,8 +197,9 @@ export function SettingsPage() {
             className="space-y-3.5"
           >
             <div>
-              <label className="block text-xs text-[#9BAEC5] mb-1.5">Organization Name</label>
+              <label htmlFor="workspace-name" className="block text-xs text-[#9BAEC5] mb-1.5">Organization Name</label>
               <input
+                id="workspace-name"
                 disabled={!isAdmin}
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
@@ -204,10 +207,11 @@ export function SettingsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs text-[#9BAEC5] mb-1.5">
+              <label htmlFor="memory-retention-days" className="block text-xs text-[#9BAEC5] mb-1.5">
                 Hindsight Memory Retention (Days)
               </label>
               <input
+                id="memory-retention-days"
                 type="number"
                 min={30}
                 max={3650}

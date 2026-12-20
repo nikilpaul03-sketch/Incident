@@ -18,7 +18,7 @@ Express Server (server.ts — Helmet, CORS, Rate Limiters, Zod validation)
    ├── AI Pipeline (src/services/gemini.ts → @google/genai)
    ├── Hindsight Memory (src/services/hindsight.ts → Hindsight Cloud API or PG vector fallback)
    ├── Demo Sandbox (src/services/demoScenario.ts — isDemo=true isolation)
-   └── Drizzle ORM (src/db/index.ts → pg.Pool max:10) ──► PostgreSQL (Cloud SQL)
+   └── Drizzle ORM (src/db/index.ts → pg.Pool max:10) ──► PostgreSQL
 ```
 
 ---
@@ -36,10 +36,13 @@ Entry points: `index.html`, `src/main.tsx`, `src/App.tsx`, `src/index.css`.
 | `/app/incidents` | `src/pages/IncidentsPage.tsx` | Incident list (paginated), creation, filters |
 | `/app/incidents/:id` | `src/pages/IncidentDetailPage.tsx` | Timeline, logs + file upload, hypotheses, approvals, resolution, postmortem |
 | `/app/investigator` | `src/pages/InvestigatorWorkspacePage.tsx` | AI chat & investigation; optional `NebulaCanvas` (`quality="backdrop"`) |
+| `/app/investigation` | `src/pages/InvestigatorWorkspacePage.tsx` | Customer-facing alias for the investigator workspace |
 | `/app/memory` | `src/pages/MemoryExplorerPage.tsx` | Lazy-loaded; independent `<svg>` Hindsight memory graph (NO Nebula) |
+| `/app/lessons` | `src/pages/MemoryExplorerPage.tsx` | Customer-facing Past Lessons alias |
 | `/app/demo` | `src/pages/DemoPage.tsx` | 5-step interactive sandbox; `NebulaCanvas` (`quality="progress"`) |
 | `/app/runbooks` | `src/pages/RunbooksPage.tsx` | Runbook CRUD, version history, validated file upload |
 | `/app/analytics` | `src/pages/AnalyticsPage.tsx` | Lazy-loaded; Recharts visualizations |
+| `/app/reports` | `src/pages/AnalyticsPage.tsx` | Customer-facing Reports alias |
 | `/app/team` | `src/pages/TeamPage.tsx` | Members, role updates, invitations |
 | `/app/security` | `src/pages/SecurityPage.tsx` | Security posture & audit overview |
 | `/app/settings` | `src/pages/SettingsPage.tsx` | Org settings (retention, approval gate, AI model) |
@@ -77,7 +80,7 @@ Single Express + HTTP + WebSocket entry point (`server.ts`, 2,951 lines). In dev
 ### REST API Surface
 - **Health:** `GET /api/health` (supports `?deep=1` for DB + Hindsight + circuit states)
 - **Auth & Profile:** `GET /api/auth/me`, `PATCH /api/auth/profile`
-- **Dashboard & Analytics:** `GET /api/dashboard/overview`, `GET /api/analytics/overview`
+- **Dashboard & Analytics:** `GET /api/dashboard/overview` returns organization-wide incident KPIs, severity distribution, and a 14-day incident trend from non-demo, non-archived incidents; `GET /api/analytics/overview`
 - **Services:** `GET /api/services`, `POST /api/services` (`admin`), `PATCH /api/services/:id` (`admin`), `DELETE /api/services/:id` (`admin`)
 - **Incidents:** `GET /api/incidents`, `POST /api/incidents` (`engineer`), `GET /api/incidents/:id`, `PATCH /api/incidents/:id` (`engineer`), `DELETE /api/incidents/:id` (`admin`, soft delete), `POST /api/incidents/:id/logs` (`engineer`), `POST /api/incidents/:id/logs/upload` (`engineer`, `uploadLimiter`), `POST /api/incidents/:id/notes` (`engineer`), `POST /api/incidents/:id/assign` (`engineer`), `POST /api/incidents/:id/resolve` (`engineer`)
 - **AI Investigation & Approvals:** `POST /api/ai/investigate` (`engineer`, `aiLimiter`), `POST /api/ai/analyze-logs` (`engineer`, `aiLimiter`), `POST /api/ai/chat` (`engineer`, `aiLimiter`), `POST /api/ai/recommendations/:recId/approve` (`engineer`), `POST /api/ai/postmortem/:incidentId` (`engineer`, `aiLimiter`)
@@ -158,4 +161,4 @@ Both invoke `validateTextUpload()` (`src/lib/security.ts`), log to `audit_logs`,
 - Start: `NODE_ENV=production npm start` runs `tsx server.ts` serving `/api/*`, `/ws/incidents`, and static `dist/`.
 - Containerization: Multi-stage `Dockerfile` (`oven/bun:1.2-alpine` frozen deps → `node:22-alpine` build → non-root `node:22-alpine` runtime with `/api/health` healthcheck) + `.dockerignore`.
 - Compose: `docker-compose.yml` defines `postgres:16-alpine` and `app`. The previously unused `redis:7-alpine` service was removed because no runtime code uses Redis.
-- CI: `.github/workflows/ci.yml` installs via `bun install --frozen-lockfile`, runs `npm run lint`, unit/security tests, `npm run build`, and conditional live integration tests when `SQL_HOST` and `GEMINI_API_KEY` secrets are set.
+- CI: `.github/workflows/ci.yml` installs via `bun install --frozen-lockfile`, runs typecheck and unit/security tests, and executes migration plus PostgreSQL integration tests against separate disposable PostgreSQL 18 services. Test jobs use dedicated loopback-only `*_TEST` configuration, never application `SQL_*` secrets.

@@ -1,0 +1,12 @@
+{
+  "projectId": "replace-with-firebase-project-id",
+  "appId": "replace-with-firebase-app-id",
+  "apiKey": "replace-with-firebase-web-api-key",
+  "authDomain": "replace-with-firebase-project.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "replace-with-firebase-project.appspot.com",
+  "messagingSenderId": "replace-with-firebase-sender-id",
+  "measurementId": "G-REPLACE",
+  "oAuthClientId": "replace-with-oauth-client-id",
+  "recaptchaSiteKey": "replace-with-recaptcha-site-key"
+}

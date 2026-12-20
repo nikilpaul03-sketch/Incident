@@ -678,7 +678,7 @@ export function MemoryExplorerPage() {
         )}
       </div>
 
-      {/* Interactive Dark Memory Graph + Retrieval Timeline */}
+      {/* Interactive Memory Graph + Retrieval Timeline */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-7 surface-panel rounded-xl p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -703,7 +703,7 @@ export function MemoryExplorerPage() {
                 rx="170"
                 ry="120"
                 fill="none"
-                stroke="rgba(34,211,238,0.1)"
+                stroke="rgba(37,99,235,0.12)"
                 strokeDasharray="4 6"
               />
               {edges.map((edge) => {
@@ -712,10 +712,10 @@ export function MemoryExplorerPage() {
                 if (!src || !tgt) return null;
                 const stroke =
                   edge.relationType === 'failed_on'
-                    ? '#F87171'
+                    ? '#B42318'
                     : edge.relationType === 'resolved_by'
-                      ? '#34D399'
-                      : '#22D3EE';
+                      ? '#047857'
+                      : '#2563EB';
                 const focused =
                   activeNode &&
                   (edge.sourceMemoryId === activeNode.id || edge.targetMemoryId === activeNode.id);
@@ -738,10 +738,10 @@ export function MemoryExplorerPage() {
                 const isSelected = activeNode?.id === node.id;
                 const fill =
                   node.outcome === 'worked'
-                    ? '#34D399'
+                    ? '#047857'
                     : node.outcome === 'failed'
-                      ? '#F87171'
-                      : '#22D3EE';
+                      ? '#B42318'
+                      : '#2563EB';
                 return (
                   <g
                     key={node.id}
@@ -766,7 +766,7 @@ export function MemoryExplorerPage() {
                       cx={pos.x}
                       cy={pos.y}
                       r={isSelected ? 18 : 14}
-                      fill="#101827"
+                      fill="#FFFFFF"
                       stroke={fill}
                       strokeWidth={isSelected ? 2.4 : 1.6}
                     />
@@ -774,7 +774,7 @@ export function MemoryExplorerPage() {
                       x={pos.x}
                       y={pos.y + 3}
                       textAnchor="middle"
-                      fill="#F4F7FB"
+                      fill="#18181B"
                       fontSize="9.5"
                       fontFamily="JetBrains Mono"
                     >

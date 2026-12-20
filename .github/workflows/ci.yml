@@ -11,16 +11,29 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     services:
-      postgres:
+      postgres-migrations:
         image: postgres:18
         env:
-          POSTGRES_DB: migration_test
-          POSTGRES_USER: migration_test
-          POSTGRES_PASSWORD: migration_test_password
+          POSTGRES_DB: incident_intelligence_migration_test
+          POSTGRES_USER: incident_test
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U migration_test -d migration_test"
+          --health-cmd "pg_isready -U incident_test -d incident_intelligence_migration_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      postgres-integration:
+        image: postgres:18
+        env:
+          POSTGRES_DB: incident_intelligence_integration_test
+          POSTGRES_USER: incident_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U incident_test -d incident_intelligence_integration_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
@@ -43,38 +56,48 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: TypeScript typecheck
-        run: npm run lint
+        run: bun run lint
 
-      - name: Core & security unit tests
+      - name: Unit and security tests
+        run: bun run test
+
+      - name: PostgreSQL migration tests
         env:
-          SQL_HOST: 127.0.0.1
-          SQL_PORT: 5432
-          SQL_USER: migration_test
-          SQL_PASSWORD: migration_test_password
-          SQL_DB_NAME: migration_test
+          NODE_ENV: test
           RUN_POSTGRES_MIGRATION_TESTS: 'true'
+          MIGRATION_TEST_SQL_HOST: 127.0.0.1
+          MIGRATION_TEST_SQL_PORT: 5432
+          MIGRATION_TEST_SQL_USER: incident_test
+          MIGRATION_TEST_SQL_PASSWORD: ''
+          MIGRATION_TEST_SQL_DB_NAME: incident_intelligence_migration_test
+        run: bun run test:migrations
+
+      - name: Apply migrations to disposable integration database
+        env:
+          NODE_ENV: test
+          RUN_POSTGRES_INTEGRATION_TESTS: 'true'
+          TEST_SQL_HOST: 127.0.0.1
+          TEST_SQL_PORT: 5433
+          TEST_SQL_USER: incident_test
+          TEST_SQL_PASSWORD: ''
+          TEST_SQL_DB_NAME: incident_intelligence_integration_test
         run: >-
-          npx tsx --test
-          tests/core.test.ts
-          tests/security.test.ts
-          tests/db-diagnostic.test.ts
-          tests/db-migrations.test.ts
+          bun --no-env-file -e
+          "import { runDatabaseMigrations } from './src/db/migrate.ts';
+          import { getPool } from './src/db/index.ts';
+          await runDatabaseMigrations();
+          await getPool()?.end();"
+
+      - name: PostgreSQL integration tests (local fallbacks)
+        env:
+          NODE_ENV: test
+          RUN_POSTGRES_INTEGRATION_TESTS: 'true'
+          TEST_SQL_HOST: 127.0.0.1
+          TEST_SQL_PORT: 5433
+          TEST_SQL_USER: incident_test
+          TEST_SQL_PASSWORD: ''
+          TEST_SQL_DB_NAME: incident_intelligence_integration_test
+        run: bun run test:integration
 
       - name: Production frontend build
-        run: npm run build
-
-      - name: Live integration tests (when credentials configured)
-        env:
-          SQL_HOST: ${{ secrets.SQL_HOST }}
-          SQL_USER: ${{ secrets.SQL_USER }}
-          SQL_PASSWORD: ${{ secrets.SQL_PASSWORD }}
-          SQL_DB_NAME: ${{ secrets.SQL_DB_NAME }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          HINDSIGHT_BASE_URL: ${{ secrets.HINDSIGHT_BASE_URL }}
-          HINDSIGHT_API_KEY: ${{ secrets.HINDSIGHT_API_KEY }}
-        run: |
-          if [ -n "$SQL_HOST" ] && [ -n "$GEMINI_API_KEY" ]; then
-            npx tsx --test tests/integration.test.ts
-          else
-            echo "Skipping live integration tests: SQL_HOST or GEMINI_API_KEY secret not set."
-          fi
+        run: bun run build

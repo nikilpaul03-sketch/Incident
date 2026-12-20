@@ -6,6 +6,7 @@ import { db } from '../db/index.ts';
 import { auditLogs, invitations, memberships, organizations, users } from '../db/schema.ts';
 import { ensureWorkspaceSeeded } from '../services/bootstrap.ts';
 import { hasMinRole, normalizeRole, type AppRole } from '../lib/security.ts';
+import { extractPostgresSqlState } from './error-extraction.ts';
 
 export interface WorkspaceContext {
   user: typeof users.$inferSelect;
@@ -291,9 +292,25 @@ export const requireAuth = async (
 
     next();
   } catch (dbError) {
-    // Database/workspace/init errors - NOT auth failures
-    const safeCode = dbError instanceof Error && 'code' in dbError ? (dbError as { code?: string }).code : 'UNKNOWN_DB_ERROR';
-    console.error('[requireAuth] Database/workspace error:', { code: safeCode, category: 'database' });
+    // Database/workspace/init errors - NOT auth failures.
+    // Log only safe metadata: operation stage, error class, SQLSTATE, cause depth.
+    // Never log raw error messages, SQL statements, SQL parameters, emails, UIDs,
+    // tokens, or credentials.
+    if (process.env.NODE_ENV !== 'production') {
+      const diagnostic = extractPostgresSqlState(dbError);
+      console.error('[requireAuth] Database/workspace error:', {
+        stage: 'db/workspace',
+        errorClass: diagnostic.name,
+        sqlState: diagnostic.sqlstate ?? null,
+        causeDepth: diagnostic.causeChain.length,
+        category: 'database',
+      });
+    } else {
+      console.error('[requireAuth] Database/workspace error:', {
+        stage: 'db/workspace',
+        category: 'database',
+      });
+    }
     res.status(500).json({ error: 'Internal server error. Please try again later.' });
   }
 };

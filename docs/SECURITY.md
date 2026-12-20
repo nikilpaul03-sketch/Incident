@@ -74,5 +74,5 @@ This document defines permanent security invariants and documents the actual con
 
 - **Dependency advisory (verified via npm registry):** `drizzle-kit@0.31.11` is the latest release on npm and still depends on `@esbuild-kit/esm-loader -> @esbuild-kit/core-utils -> esbuild@0.18.20`. Confirmed **dev/CLI-only** (`drizzle-kit` is imported only in `src/db/drizzle.config.ts`). Do not suppress with unsafe overrides; runtime Express uses `tsx` → `esbuild@0.28.2`.
 - **Single-process WS ticket store:** Works for single-instance Express; migrate `WsTicketStore` to shared storage before running multiple backend replicas.
-- **Client Firebase config:** `firebase-applet-config.json` is committed in the repo root (standard public Firebase client config keys + `projectId`). Never place private service-account JSON keys in this file or repository.
-- **Browser verification pending:** Google Sign-In OAuth popups/redirects, live Cloud SQL/Hindsight connectivity, and visual WebGL rendering require interactive browser/environment execution.
+- **Client Firebase config:** the application reads `firebase-applet-config.json` from the repository root. The ZIP includes only `firebase-applet-config.example.json` with placeholders; copy it to the expected filename and configure it locally. Never place private service-account JSON keys in this file or repository.
+- **Environment-dependent verification:** Live Firebase, Gemini, PostgreSQL, Hindsight, and WebGL behavior must be checked in the target environment; a health response alone does not verify each integration.

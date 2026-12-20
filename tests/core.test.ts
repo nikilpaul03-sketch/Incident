@@ -10,6 +10,7 @@ import {
   resolveAiModel,
 } from '../src/lib/aiConfig.ts';
 import { generate } from '../src/lib/particle-field/generators.js';
+import { buildDashboardIncidentMetrics } from '../src/lib/dashboardMetrics.ts';
 
 test('Database schema defines all 21 required normalized tables', () => {
   const expectedTables = [
@@ -89,4 +90,31 @@ test('Content hash deduplication produces deterministic SHA-256 digests', () => 
   const h2 = crypto.createHash('sha256').update(payload).digest('hex');
   assert.equal(h1, h2);
   assert.equal(h1.length, 64);
+});
+
+test('Dashboard metrics use all incidents and produce a 14-day UTC trend', () => {
+  const metrics = buildDashboardIncidentMetrics(
+    [
+      { severity: 'critical', status: 'open', createdAt: '2026-12-20T08:00:00.000Z' },
+      { severity: 'high', status: 'investigating', createdAt: '2026-12-20T18:00:00.000Z' },
+      { severity: 'critical', status: 'resolved', createdAt: '2026-12-01T10:00:00.000Z' },
+      { severity: 'low', status: 'open', createdAt: '2026-12-07T23:59:59.000Z' },
+    ],
+    new Date('2026-12-20T20:00:00.000Z'),
+  );
+
+  assert.equal(metrics.totalIncidents, 4);
+  assert.equal(metrics.activeIncidents, 3);
+  assert.equal(metrics.criticalIncidents, 1);
+  assert.equal(metrics.investigatingIncidents, 1);
+  assert.equal(metrics.resolvedIncidents, 1);
+  assert.deepEqual(
+    metrics.severityCounts.map(({ severity, count }) => [severity, count]),
+    [['critical', 2], ['high', 1], ['medium', 0], ['low', 1]],
+  );
+  assert.equal(metrics.incidentTrend.length, 14);
+  assert.equal(metrics.incidentTrend[0]?.date, '2026-12-07');
+  assert.equal(metrics.incidentTrend[0]?.count, 1);
+  assert.equal(metrics.incidentTrend[13]?.date, '2026-12-20');
+  assert.equal(metrics.incidentTrend[13]?.count, 2);
 });

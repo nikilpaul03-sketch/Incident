@@ -2,14 +2,14 @@ import { AlertOctagon, AlertTriangle, CheckCircle2, Info, MinusCircle } from 'lu
 
 export function SeverityIndicator({ severity }: { severity: string }) {
   const s = severity.toLowerCase();
-  const color =
+  const tone =
     s === 'critical'
-      ? 'text-[#F87171]'
+      ? 'bg-red-50 text-red-800 border-red-200'
       : s === 'high'
-        ? 'text-[#FBBF24]'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
         : s === 'medium'
-          ? 'text-[#22D3EE]'
-          : 'text-[#9BAEC5]';
+          ? 'bg-blue-50 text-blue-800 border-blue-200'
+          : 'bg-stone-100 text-stone-700 border-stone-200';
 
   const label =
     s === 'critical'
@@ -30,7 +30,7 @@ export function SeverityIndicator({ severity }: { severity: string }) {
           : MinusCircle;
 
   return (
-    <span className={`inline-flex items-center gap-1.5 font-mono text-xs font-medium tracking-tight whitespace-nowrap ${color}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 font-mono text-[11px] font-medium tracking-tight whitespace-nowrap ${tone}`}>
       <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
       <span>{label}</span>
     </span>
@@ -39,7 +39,7 @@ export function SeverityIndicator({ severity }: { severity: string }) {
 
 export function StatusText({ status }: { status: string }) {
   const s = status.toLowerCase();
-  const color =
+  const tone =
     s === 'resolved' ||
     s === 'worked' ||
     s === 'healthy' ||
@@ -47,27 +47,27 @@ export function StatusText({ status }: { status: string }) {
     s === 'connected' ||
     s === 'succeeded' ||
     s === 'closed'
-      ? 'text-[#34D399]'
+      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
       : s === 'investigating' ||
           s === 'mitigated' ||
           s === 'degraded' ||
           s === 'local_mode' ||
           s === 'partial'
-        ? 'text-[#22D3EE]'
+        ? 'bg-blue-50 text-blue-800 border-blue-200'
         : s === 'failed' ||
             s === 'rejected' ||
             s === 'outage' ||
             s === 'disconnected' ||
             s === 'open_circuit'
-          ? 'text-[#F87171]'
-          : 'text-[#FBBF24]';
+          ? 'bg-red-50 text-red-800 border-red-200'
+          : 'bg-amber-50 text-amber-800 border-amber-200';
 
   const label = status
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
-    <span className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap ${color}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-medium whitespace-nowrap ${tone}`}>
       {s === 'resolved' || s === 'worked' || s === 'approved' || s === 'healthy' || s === 'connected' ? (
         <CheckCircle2 className="w-3 h-3 shrink-0" aria-hidden="true" />
       ) : null}
@@ -80,12 +80,12 @@ export function RoleText({ role }: { role: string }) {
   const r = role.toLowerCase();
   const color =
     r === 'owner'
-      ? 'text-[#22D3EE]'
+      ? 'text-blue-700'
       : r === 'admin'
-        ? 'text-[#3B82F6]'
+        ? 'text-indigo-700'
         : r === 'engineer'
-          ? 'text-[#2DD4BF]'
-          : 'text-[#9BAEC5]';
+          ? 'text-teal-700'
+          : 'text-stone-600';
 
   const label = r.charAt(0).toUpperCase() + r.slice(1);
   return <span className={`font-mono text-xs font-medium whitespace-nowrap ${color}`}>{label}</span>;

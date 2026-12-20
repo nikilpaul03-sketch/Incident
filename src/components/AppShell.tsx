@@ -119,10 +119,10 @@ export function AppShell() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#070B14] flex items-center justify-center text-[#9BAEC5]">
+      <div className="min-h-screen bg-[#FAF8F4] flex items-center justify-center text-[#52525B]">
         <div className="text-center space-y-3">
-          <div className="w-8 h-8 border-2 border-[#22D3EE] border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-sm text-[#9BAEC5]">
+          <div className="w-8 h-8 border-2 border-[#2563EB] border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-[#52525B]">
             {authState === 'logging_out'
               ? 'Signing out…'
               : 'Preparing your workspace…'}
@@ -134,18 +134,18 @@ export function AppShell() {
 
   if (!firebaseUser || !profile) {
     return (
-      <div className="min-h-screen hero-radial-backdrop text-[#F4F7FB] flex flex-col">
-        <header className="flex items-center justify-between gap-8 px-6 md:px-10 py-4 border-b border-slate-800/70 bg-[#070B14]/80 backdrop-blur-md">
+      <div className="min-h-screen hero-radial-backdrop text-[#18181B] flex flex-col">
+        <header className="flex items-center justify-between gap-8 px-6 md:px-10 py-4 border-b border-[#DCD7CC] bg-[#FFFFFF]/80 backdrop-blur-md">
           <Link
             to="/"
-            className="font-display text-base font-bold tracking-tight text-[#F4F7FB] whitespace-nowrap shrink-0"
+            className="font-display text-base font-bold tracking-tight text-[#18181B] whitespace-nowrap shrink-0"
           >
             Incident Intelligence AI
           </Link>
           <div className="flex items-center gap-4 shrink-0">
             <Link
               to="/"
-              className="text-sm text-[#9BAEC5] hover:text-[#F4F7FB] transition-colors whitespace-nowrap shrink-0"
+              className="text-sm text-[#52525B] hover:text-[#18181B] transition-colors whitespace-nowrap shrink-0"
             >
               Back to Overview
             </Link>
@@ -155,18 +155,18 @@ export function AppShell() {
         <main className="flex-1 flex items-center justify-center p-6">
           <div className="w-full max-w-md surface-panel rounded-2xl p-8 space-y-6">
             <div className="space-y-2.5">
-              <p className="text-xs font-medium text-[#22D3EE]">Your incident workspace</p>
-              <h1 className="font-display text-2xl font-bold tracking-tight text-[#F4F7FB]">
+              <p className="text-xs font-medium text-[#2563EB]">Your incident workspace</p>
+              <h1 className="font-display text-2xl font-bold tracking-tight text-[#18181B]">
                 Sign in to continue
               </h1>
-              <p className="text-sm text-[#9BAEC5] leading-relaxed">
+              <p className="text-sm text-[#52525B] leading-relaxed">
                 Use your Google account to view incidents, investigate what happened, and keep
                 useful lessons with your team.
               </p>
             </div>
 
             {authError && (
-              <div className="p-3 rounded-lg bg-red-950/40 border border-red-500/30 text-xs text-red-200">
+              <div className="p-3 rounded-lg bg-[#FEF2F2] border border-[#FECACA] text-xs text-[#B42318]">
                 {authError}
               </div>
             )}
@@ -176,7 +176,7 @@ export function AppShell() {
                 type="button"
                 disabled={isAuthenticating}
                 onClick={() => void signIn()}
-                className="w-full min-h-[44px] py-3 px-4 rounded-lg bg-[#22D3EE] hover:bg-cyan-300 text-[#070B14] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full min-h-[44px] py-3 px-4 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-[#FFFFFF] font-semibold text-sm transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {isAuthenticating ? 'Opening Google Sign-In...' : 'Continue with Google'}
               </button>
@@ -185,14 +185,14 @@ export function AppShell() {
                   type="button"
                   disabled={isAuthenticating}
                   onClick={() => void signIn({ forceRedirect: true })}
-                  className="w-full min-h-[42px] py-2.5 px-4 rounded-lg border border-slate-700 hover:border-[#22D3EE]/50 text-[#F4F7FB] text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
+                  className="w-full min-h-[42px] py-2.5 px-4 rounded-lg border border-[#DCD7CC] hover:border-[#2563EB]/50 text-[#18181B] text-xs font-medium transition-colors cursor-pointer disabled:opacity-60"
                 >
                   Use Redirect Sign-In Instead
                 </button>
               )}
             </div>
 
-            <p className="text-xs text-[#64748B] leading-relaxed border-t border-slate-800/80 pt-4">
+            <p className="text-xs text-[#52525B] leading-relaxed border-t border-[#E6E1D7] pt-4">
               Your team’s incident information stays within its own workspace.
             </p>
           </div>
@@ -218,17 +218,17 @@ export function AppShell() {
   const renderSidebar = (isMobileDrawer = false) => {
     const narrow = collapsed && !isMobileDrawer;
     return (
-      <div className="flex flex-col h-full bg-[#0A1020] border-r border-slate-800/70">
+      <div className="flex flex-col h-full bg-[#FFFFFF] border-r border-[#DCD7CC]">
         {/* Brand Header */}
         <div
-          className={`h-14 px-4 border-b border-slate-800/70 flex items-center ${
+          className={`h-14 px-4 border-b border-[#DCD7CC] flex items-center ${
             narrow ? 'justify-center' : 'justify-between'
           } gap-2 shrink-0`}
         >
           {!narrow && (
             <Link
               to="/"
-              className="font-display text-sm font-bold tracking-tight text-[#F4F7FB] truncate"
+              className="font-display text-sm font-bold tracking-tight text-[#18181B] truncate"
             >
               Incident Intelligence
             </Link>
@@ -238,7 +238,7 @@ export function AppShell() {
               type="button"
               onClick={closeMobileMenu}
               aria-label="Close navigation"
-              className="p-1.5 rounded-lg text-[#9BAEC5] hover:text-[#F4F7FB] hover:bg-[#142033] cursor-pointer"
+              className="p-1.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#F4F1EA] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -248,7 +248,7 @@ export function AppShell() {
               onClick={() => setCollapsed((c) => !c)}
               aria-label={narrow ? 'Expand sidebar' : 'Collapse sidebar'}
               title={narrow ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="p-1.5 rounded-lg text-[#64748B] hover:text-[#F4F7FB] hover:bg-[#142033] transition-colors cursor-pointer shrink-0"
+              className="p-1.5 rounded-lg text-[#52525B] hover:text-[#18181B] hover:bg-[#F4F1EA] transition-colors cursor-pointer shrink-0"
             >
               {narrow ? (
                 <PanelLeftOpen className="w-4 h-4" />
@@ -265,36 +265,36 @@ export function AppShell() {
             <button
               type="button"
               onClick={() => setOrgPopoverOpen((v) => !v)}
-              className="w-full px-3 py-2.5 rounded-lg bg-[#101827] hover:bg-[#142033] border border-slate-800/80 flex items-center justify-between gap-2 transition-colors cursor-pointer text-left"
+              className="w-full px-3 py-2.5 rounded-lg bg-[#F4F1EA] hover:bg-[#FBFAF7] border border-[#DCD7CC] flex items-center justify-between gap-2 transition-colors cursor-pointer text-left"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-7 h-7 rounded-md bg-[#22D3EE]/12 border border-[#22D3EE]/25 flex items-center justify-center shrink-0">
-                  <Building2 className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <div className="w-7 h-7 rounded-md bg-[#EFF6FF] border border-[#BFDBFE] flex items-center justify-center shrink-0">
+                  <Building2 className="w-3.5 h-3.5 text-[#2563EB]" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#F4F7FB] truncate">
+                  <p className="text-xs font-medium text-[#18181B] truncate">
                     {profile.organization.name}
                   </p>
-                  <p className="text-[11px] text-[#64748B] truncate">
+                  <p className="text-[11px] text-[#52525B] truncate">
                     Team workspace
                   </p>
                 </div>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+              <ChevronDown className="w-3.5 h-3.5 text-[#52525B] shrink-0" />
             </button>
 
             {orgPopoverOpen && (
-              <div className="absolute left-3 right-3 top-full mt-1.5 z-40 rounded-xl bg-[#111C2C] border border-slate-700/60 shadow-2xl p-3 space-y-2 text-xs">
+              <div className="absolute left-3 right-3 top-full mt-1.5 z-40 rounded-xl bg-[#FFFFFF] border border-[#DCD7CC] shadow-lg p-3 space-y-2 text-xs">
                 <div className="space-y-0.5">
-                  <p className="text-[#9BAEC5] font-medium">Workspace</p>
-                  <p className="text-[#F4F7FB] font-semibold truncate">
+                  <p className="text-[#52525B] font-medium">Workspace</p>
+                  <p className="text-[#18181B] font-semibold truncate">
                     {profile.organization.name}
                   </p>
-                  <p className="text-[11px] text-[#64748B] truncate">
+                  <p className="text-[11px] text-[#52525B] truncate">
                     Team workspace
                   </p>
                 </div>
-                <div className="pt-2 border-t border-slate-800 flex items-center justify-between">
+                <div className="pt-2 border-t border-[#E6E1D7] flex items-center justify-between">
                   <RoleText role={profile.membership.role} />
                   <Link
                     to="/app/settings"
@@ -302,7 +302,7 @@ export function AppShell() {
                       setOrgPopoverOpen(false);
                       if (isMobileDrawer) closeMobileMenu();
                     }}
-                    className="text-[11px] text-[#22D3EE] hover:underline"
+                    className="text-[11px] text-[#2563EB] hover:underline"
                   >
                     Workspace settings
                   </Link>
@@ -336,8 +336,8 @@ export function AppShell() {
                     narrow ? 'justify-center px-2' : 'gap-3 px-3'
                   } min-h-[40px] lg:min-h-[38px] py-2 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap ${
                     selected
-                      ? 'bg-[#22D3EE]/12 text-[#22D3EE] border border-[#22D3EE]/25'
-                      : 'text-[#9BAEC5] hover:text-[#F4F7FB] hover:bg-[#142033]/80 border border-transparent'
+                      ? 'bg-[#EFF6FF] text-[#2563EB] border border-[#BFDBFE]'
+                      : 'text-[#52525B] hover:text-[#18181B] hover:bg-[#F4F1EA] border border-transparent'
                   }`;
                 }}
               >
@@ -346,7 +346,7 @@ export function AppShell() {
                 {!narrow && item.to === '/app/incidents' && activeCount > 0 && (
                   <span
                     className={`font-mono text-[11px] tabular-nums ${
-                      criticalCount > 0 ? 'text-[#F87171]' : 'text-[#FBBF24]'
+                      criticalCount > 0 ? 'text-[#B42318]' : 'text-[#A15C07]'
                     }`}
                   >
                     {activeCount}
@@ -358,17 +358,17 @@ export function AppShell() {
         </nav>
 
         {/* System Stream & User Footer */}
-        <div className="p-3 border-t border-slate-800/70 space-y-3 shrink-0">
+        <div className="p-3 border-t border-[#DCD7CC] space-y-3 shrink-0">
           <div
             className={`flex items-center ${
               narrow ? 'justify-center' : 'justify-between px-1'
-            } text-xs text-[#9BAEC5]`}
+            } text-xs text-[#52525B]`}
             title={wsConnected ? 'Live WebSocket stream connected' : 'Stream reconnecting'}
           >
             <span className="flex items-center gap-2 min-w-0">
               <Activity
                 className={`w-3.5 h-3.5 shrink-0 ${
-                  wsConnected ? 'text-[#34D399]' : 'text-[#FBBF24]'
+                  wsConnected ? 'text-[#166534]' : 'text-[#A15C07]'
                 }`}
               />
               {!narrow && (
@@ -382,18 +382,18 @@ export function AppShell() {
           <div
             className={`flex items-center ${
               narrow ? 'flex-col gap-2' : 'justify-between gap-2'
-            } pt-2 border-t border-slate-800/60`}
+            } pt-2 border-t border-[#E6E1D7]`}
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-full bg-[#142033] border border-[#22D3EE]/30 flex items-center justify-center text-xs font-semibold text-[#22D3EE] shrink-0">
+              <div className="w-8 h-8 rounded-full bg-[#F4F1EA] border border-[#DCD7CC] flex items-center justify-center text-xs font-semibold text-[#2563EB] shrink-0">
                 {userInitial}
               </div>
               {!narrow && (
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-[#F4F7FB] truncate">
+                  <p className="text-xs font-medium text-[#18181B] truncate">
                     {profile.user.displayName}
                   </p>
-                  <div className="flex items-center gap-1.5 text-[11px] text-[#64748B]">
+                  <div className="flex items-center gap-1.5 text-[11px] text-[#52525B]">
                     <span className="capitalize">{profile.membership.role}</span>
                     <span aria-hidden="true">·</span>
                     <span className="truncate">{profile.user.email}</span>
@@ -406,7 +406,7 @@ export function AppShell() {
               onClick={() => void signOutUser()}
               title="Sign out"
               aria-label="Sign out"
-              className="p-2 rounded-lg text-[#64748B] hover:text-[#F87171] hover:bg-[#142033] transition-colors cursor-pointer shrink-0"
+              className="p-2 rounded-lg text-[#52525B] hover:text-[#B42318] hover:bg-[#FEF2F2] transition-colors cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
             </button>
@@ -417,7 +417,7 @@ export function AppShell() {
   };
 
   return (
-    <div className="min-h-screen bg-[#070B14] text-[#F4F7FB] flex">
+    <div className="min-h-screen bg-[#FAF8F4] text-[#18181B] flex">
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={`hidden lg:block shrink-0 sticky top-0 h-screen transition-[width] duration-200 ease-out ${
@@ -438,7 +438,7 @@ export function AppShell() {
         >
           <div className="w-72 max-w-[85vw] h-full">{renderSidebar(true)}</div>
           <div
-            className="flex-1 bg-black/75 backdrop-blur-sm"
+            className="flex-1 bg-[#18181B]/25 backdrop-blur-sm"
             aria-hidden="true"
             onClick={closeMobileMenu}
           />
@@ -447,13 +447,13 @@ export function AppShell() {
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 h-14 px-4 md:px-8 bg-[#070B14]/92 backdrop-blur-md border-b border-slate-800/70 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-14 px-4 md:px-8 bg-[#FFFFFF]/92 backdrop-blur-md border-b border-[#DCD7CC] flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               ref={mobileMenuButtonRef}
               onClick={() => (mobileOpen ? closeMobileMenu() : setMobileOpen(true))}
-              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#9BAEC5] hover:bg-[#142033] cursor-pointer"
+              className="lg:hidden min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F1EA] cursor-pointer"
               aria-label="Toggle navigation"
               aria-expanded={mobileOpen}
               aria-controls="mobile-primary-navigation"
@@ -463,14 +463,14 @@ export function AppShell() {
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-sm min-w-0">
               <Link
                 to="/app"
-                className="text-[#64748B] hover:text-[#9BAEC5] hidden sm:inline whitespace-nowrap"
+                className="text-[#52525B] hover:text-[#18181B] hidden sm:inline whitespace-nowrap"
               >
                 {profile.organization.name}
               </Link>
-              <span className="text-[#334155] hidden sm:inline" aria-hidden="true">
+              <span className="text-[#A8A29E] hidden sm:inline" aria-hidden="true">
                 /
               </span>
-              <span className="font-display font-semibold text-[#F4F7FB] truncate">
+              <span className="font-display font-semibold text-[#18181B] truncate">
                 {currentNav.label}
               </span>
             </nav>
@@ -486,16 +486,16 @@ export function AppShell() {
                   : 'No active incidents'
               }
               aria-label="View active incidents"
-              className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-[#9BAEC5] hover:text-[#F4F7FB] hover:bg-[#142033] border border-slate-800/80 transition-colors whitespace-nowrap shrink-0"
+              className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-[#52525B] hover:text-[#18181B] hover:bg-[#F4F1EA] border border-[#DCD7CC] transition-colors whitespace-nowrap shrink-0"
             >
               <Bell className="w-3.5 h-3.5" />
               <span
                 className={`font-mono text-[11px] tabular-nums ${
                   criticalCount > 0
-                    ? 'text-[#F87171]'
+                    ? 'text-[#B42318]'
                     : activeCount > 0
-                      ? 'text-[#FBBF24]'
-                      : 'text-[#34D399]'
+                      ? 'text-[#A15C07]'
+                      : 'text-[#166534]'
                 }`}
               >
                 {activeCount}
@@ -505,7 +505,7 @@ export function AppShell() {
             {canCreateIncidents && (
               <Link
                 to="/app/incidents?create=1"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#22D3EE] text-[#070B14] hover:bg-cyan-300 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#2563EB] text-[#FFFFFF] hover:bg-[#1D4ED8] transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Report an Incident</span>

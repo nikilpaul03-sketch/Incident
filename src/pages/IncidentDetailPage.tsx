@@ -549,16 +549,16 @@ export function IncidentDetailPage() {
             <h2 className="font-display text-sm font-semibold text-[#F4F7FB]">
               Updates and notes
             </h2>
-            <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+            <ol className="incident-timeline space-y-3 max-h-72 overflow-y-auto pr-1">
               {events.map((ev: { id: number; actorName: string; summary: string; createdAt: string }) => (
-                <div key={ev.id} className="border-b border-slate-800/60 pb-2.5 last:border-0">
+                <li key={ev.id} className="incident-timeline-item pb-2.5 last:pb-0">
                   <p className="text-xs text-[#F4F7FB] leading-relaxed">{ev.summary}</p>
                   <p className="font-mono text-[11px] text-[#64748B] mt-1 tabular-nums">
                     {ev.actorName} · {formatRelativeTime(ev.createdAt)}
                   </p>
-                </div>
+                </li>
               ))}
-            </div>
+            </ol>
             {canWrite && (
               <div className="flex gap-2">
                 <input
@@ -765,8 +765,9 @@ export function IncidentDetailPage() {
             >
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-[#9BAEC5] mb-1">What was the outcome?</label>
+                  <label htmlFor="resolution-outcome" className="block text-xs text-[#9BAEC5] mb-1">What was the outcome?</label>
                   <select
+                    id="resolution-outcome"
                     disabled={!canWrite}
                     value={outcome}
                     onChange={(e) => setOutcome(e.target.value as 'worked' | 'failed' | 'partial')}
@@ -778,10 +779,11 @@ export function IncidentDetailPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs text-[#9BAEC5] mb-1">
+                  <label htmlFor="resolution-time" className="block text-xs text-[#9BAEC5] mb-1">
                     Time to resolve (minutes)
                   </label>
                   <input
+                    id="resolution-time"
                     disabled={!canWrite}
                     type="number"
                     min={1}
@@ -793,8 +795,9 @@ export function IncidentDetailPage() {
               </div>
 
               <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">Confirmed cause</label>
+                <label htmlFor="resolution-cause" className="block text-xs text-[#9BAEC5] mb-1">Confirmed cause</label>
                 <input
+                  id="resolution-cause"
                   disabled={!canWrite}
                   required
                   value={actualRootCause}
@@ -805,8 +808,9 @@ export function IncidentDetailPage() {
               </div>
 
               <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">Resolution Action Taken</label>
+                <label htmlFor="resolution-action" className="block text-xs text-[#9BAEC5] mb-1">Resolution Action Taken</label>
                 <textarea
+                  id="resolution-action"
                   disabled={!canWrite}
                   required
                   rows={2}
@@ -818,8 +822,9 @@ export function IncidentDetailPage() {
               </div>
 
               <div>
-                <label className="block text-xs text-[#9BAEC5] mb-1">Preventive Measures</label>
+                <label htmlFor="preventive-measures" className="block text-xs text-[#9BAEC5] mb-1">Preventive Measures</label>
                 <input
+                  id="preventive-measures"
                   disabled={!canWrite}
                   value={preventiveMeasures}
                   onChange={(e) => setPreventiveMeasures(e.target.value)}

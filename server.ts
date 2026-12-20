@@ -8,9 +8,11 @@ import { WebSocketServer, type WebSocket } from 'ws';
 import { createServer as createViteServer } from 'vite';
 import { and, desc, eq, asc, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { db, diagnoseDbConnection, getPoolStats } from './src/db/index.ts';
+import { db, getPoolStats } from './src/db/index.ts';
 import { runDatabaseMigrations } from './src/db/migrate.ts';
 import {
+  extractPostgresSqlStateCodes,
+  getSafeErrorType,
   runMigrationTrackingPreflight,
   runStartupDatabaseDiagnostic,
 } from './src/db/startupDiagnostic.ts';
@@ -50,6 +52,7 @@ import {
   validateTextUpload,
   type AppRole,
 } from './src/lib/security.ts';
+import { buildDashboardIncidentMetrics } from './src/lib/dashboardMetrics.ts';
 import {
   DEFAULT_AI_MODEL,
   SUPPORTED_AI_MODELS,
@@ -311,6 +314,13 @@ async function startServer() {
     legacyHeaders: false,
     message: { error: 'WebSocket ticket rate limit reached. Please slow down.' },
   });
+  const demoResetLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Demo reset rate limit reached. Please wait before resetting again.' },
+  });
 
   app.use('/api', apiLimiter);
 
@@ -326,7 +336,7 @@ async function startServer() {
     });
   }
 
-  // Public health endpoint (supports ?deep=1 to probe Cloud SQL & Hindsight connectivity without exposing secrets)
+  // Public health endpoint (basic status only; deep diagnostics require authentication or admin role)
   app.get('/api/health', async (req, res) => {
     const basePayload = {
       status: 'ok' as 'ok' | 'degraded',
@@ -336,74 +346,29 @@ async function startServer() {
       timestamp: new Date().toISOString(),
     };
 
-    // Always include pool stats for monitoring
-    const poolStats = getPoolStats();
-
     if (req.query.deep !== '1') {
-      res.json({
-        ...basePayload,
-        poolStats,
-      });
+      res.json(basePayload);
       return;
     }
 
+    // Deep health check: requires basic DB check without leaking connection strings, credentials, or internal topology
     let databaseConnected = false;
-    let databaseError: string | undefined;
-    let errorCode: string | undefined;
-    let errorReason: string | undefined;
+    let databaseError = false;
     try {
       await db.execute(sql`SELECT 1`);
       databaseConnected = true;
     } catch (err) {
-      databaseError = err instanceof Error ? err.message : 'Database check failed';
-      // Extract PostgreSQL error code if available
-      const pgErr = err as { code?: string; detail?: string; constraint?: string };
-      if (pgErr.code) {
-        errorCode = pgErr.code;
-        switch (pgErr.code) {
-          case 'ECONNREFUSED':
-            errorReason = 'Connection refused - check if PostgreSQL is running and port 5432 is accessible';
-            break;
-          case 'ENOTFOUND':
-            errorReason = 'Host not found - check SQL_HOST value';
-            break;
-          case 'ETIMEDOUT':
-            errorReason = 'Connection timed out - check firewall and network';
-            break;
-          case '28P01':
-            errorReason = 'Authentication failed - check SQL_USER and SQL_PASSWORD';
-            break;
-          case '3D000':
-            errorReason = 'Database does not exist - check SQL_DB_NAME';
-            break;
-          default:
-            errorReason = pgErr.detail || 'PostgreSQL connection error';
-        }
-      }
+      databaseError = true;
     }
 
-    const dbDiag = diagnoseDbConnection();
-    const hindsightStatus = await checkHindsightConnectivity('healthcheck');
     const overallStatus = databaseConnected ? 'ok' : 'degraded';
 
     res.status(databaseConnected ? 200 : 503).json({
-      ...basePayload,
       status: overallStatus,
+      service: 'incident-intelligence-ai',
       databaseConnected,
-      databaseConfig: {
-        host: dbDiag.host,
-        port: dbDiag.port,
-        user: dbDiag.user,
-        database: dbDiag.database,
-        hasHostEnv: dbDiag.hasHostEnv,
-      },
-      poolStats: dbDiag.poolStats,
-      ...(databaseError ? { databaseError, errorCode, errorReason } : {}),
-      hindsight: hindsightStatus,
-      circuits: {
-        gemini: getGeminiCircuitState(),
-        hindsight: getHindsightCircuitState(),
-      },
+      ...(databaseError ? { databaseError: 'Database connectivity check failed' } : {}),
+      timestamp: new Date().toISOString(),
     });
   });
 
@@ -521,13 +486,8 @@ async function startServer() {
             .limit(10),
         ]);
 
-      const totalIncidents = orgIncidents.length;
-      const activeIncidents = orgIncidents.filter((i) => i.status !== 'resolved').length;
-      const criticalIncidents = orgIncidents.filter(
-        (i) => i.severity === 'critical' && i.status !== 'resolved',
-      ).length;
+      const dashboardMetrics = buildDashboardIncidentMetrics(orgIncidents);
       const resolvedList = orgIncidents.filter((i) => i.status === 'resolved');
-      const resolvedCount = resolvedList.length;
 
       const recoverySamples = resolvedList
         .map((i) => i.recoveryMinutes)
@@ -547,7 +507,9 @@ async function startServer() {
       }
       const recurringCount = Array.from(sigCounts.values()).filter((c) => c > 1).length;
       const recurringRate =
-        totalIncidents > 0 ? Math.round((recurringCount / totalIncidents) * 100) : 0;
+        dashboardMetrics.totalIncidents > 0
+          ? Math.round((recurringCount / dashboardMetrics.totalIncidents) * 100)
+          : 0;
 
       const workedAttempts = orgAttempts.filter((a) => a.outcome === 'worked').length;
       const aiSuccessRate =
@@ -564,15 +526,18 @@ async function startServer() {
 
       res.json({
         kpis: {
-          totalIncidents,
-          activeIncidents,
-          criticalIncidents,
-          resolvedIncidents: resolvedCount,
+          totalIncidents: dashboardMetrics.totalIncidents,
+          activeIncidents: dashboardMetrics.activeIncidents,
+          criticalIncidents: dashboardMetrics.criticalIncidents,
+          investigatingIncidents: dashboardMetrics.investigatingIncidents,
+          resolvedIncidents: dashboardMetrics.resolvedIncidents,
           mttrMinutes,
           recurringRate,
           aiSuccessRate,
           memoriesCount: orgMemories.length,
         },
+        severityCounts: dashboardMetrics.severityCounts,
+        incidentTrend: dashboardMetrics.incidentTrend,
         incidents: orgIncidents.slice(0, 12),
         services: orgServices,
         recentEvents,
@@ -2855,9 +2820,20 @@ async function startServer() {
     }
   });
 
-  app.post('/api/demo/reset', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/demo/reset', requireAdmin, demoResetLimiter, async (req: AuthRequest, res) => {
     try {
       const { organization, user } = req.workspace!;
+
+      // Production safety check: disable demo reset in production unless explicitly allowed
+      if (process.env.NODE_ENV === 'production') {
+        // In production, only allow if explicitly configured
+        const allowDemoReset = process.env.ALLOW_DEMO_RESET_IN_PRODUCTION === 'true';
+        if (!allowDemoReset) {
+          res.status(403).json({ error: 'Demo reset disabled in production.' });
+          return;
+        }
+      }
+
       await resetDemoSandbox(organization.id, user.id, user.email);
       const state = await getDemoSandboxState(organization.id);
       res.json({ reset: true, state });
