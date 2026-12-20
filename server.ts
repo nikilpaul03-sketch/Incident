@@ -271,15 +271,35 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '2mb' }));
-
   // Transparent reverse proxy for Firebase Auth redirect handler.
   // Non-Firebase hosting (Render) must proxy /__/auth/* so Firebase's OAuth
   // callback can complete the redirect sign-in handshake on the application
   // origin instead of a 302 to firebaseapp.com. This is not a redirect; the
   // server forwards the request and streams the response back.
+  // Mounted BEFORE express.json() so raw request bodies are not consumed.
   const FIREBASE_AUTH_PROXY_TARGET = process.env.FIREBASE_AUTH_PROXY_TARGET ||
     'https://complete-student-r4cnq.firebaseapp.com';
+
+  const HOP_BY_HOP_HEADERS = new Set([
+    'connection',
+    'keep-alive',
+    'proxy-authenticate',
+    'proxy-authorization',
+    'te',
+    'trailers',
+    'transfer-encoding',
+    'upgrade',
+    'content-length',
+  ]);
+
+  function stripHopByHopHeaders(headers: http.IncomingHttpHeaders): http.OutgoingHttpHeaders {
+    const out: http.OutgoingHttpHeaders = {};
+    for (const [key, value] of Object.entries(headers)) {
+      if (HOP_BY_HOP_HEADERS.has(key.toLowerCase())) continue;
+      out[key] = value;
+    }
+    return out;
+  }
 
   function logServerAuthEvent(event: string, detail?: string): void {
     try {
@@ -297,21 +317,30 @@ async function startServer() {
 
     const target = new URL(FIREBASE_AUTH_PROXY_TARGET);
     target.pathname = req.path;
+    // Forward the original query string to Firebase, but never log it
+    // (it may contain OAuth state parameters or credentials).
     const qs = req.originalUrl.split('?')[1];
     if (qs) {
       target.search = qs;
     }
 
-    logServerAuthEvent('firebase_auth_proxy', target.pathname + (target.search ? '?' + target.search : ''));
+    logServerAuthEvent('firebase_auth_proxy', target.pathname);
 
     const proxyReq = https.request(target.toString(), {
       method: req.method,
       headers: {
-        ...req.headers,
+        ...stripHopByHopHeaders(req.headers),
         host: target.host,
       },
     }, (proxyRes) => {
-      res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers as http.OutgoingHttpHeaders);
+      // Forward all response headers including Location and Set-Cookie so
+      // Firebase's OAuth redirect and cookie-setting work cross-domain.
+      const outHeaders: http.OutgoingHttpHeaders = {};
+      for (const [key, value] of Object.entries(proxyRes.headers ?? {})) {
+        if (HOP_BY_HOP_HEADERS.has(key.toLowerCase())) continue;
+        outHeaders[key] = value;
+      }
+      res.writeHead(proxyRes.statusCode ?? 502, outHeaders);
       proxyRes.pipe(res);
     });
 
@@ -324,6 +353,8 @@ async function startServer() {
 
     req.pipe(proxyReq);
   });
+
+  app.use(express.json({ limit: '2mb' }));
 
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
