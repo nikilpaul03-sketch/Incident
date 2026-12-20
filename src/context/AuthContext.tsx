@@ -35,6 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [wsConnected, setWsConnected] = useState(false);
   const queryClient = useQueryClient();
   const mountedRef = useRef(true);
+  const redirectResolvingRef = useRef(false);
 
   const loadWorkspaceProfile = useCallback(async () => {
     try {
@@ -59,9 +60,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     mountedRef.current = true;
-
-    // Track whether a redirect sign-in is still being resolved on startup.
-    const redirectResolvingRef = useRef(false);
 
     // Handle redirect sign-in results on mobile or popup-blocked fallbacks.
     // onAuthStateChanged is the source of truth for the signed-in user, but
