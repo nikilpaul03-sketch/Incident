@@ -1,7 +1,14 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { authController, type AuthActionResult } from './authController.ts';
+import {
+  authController,
+  type AuthActionResult,
+  type RedirectResult,
+  clearPendingRedirect,
+  hasPendingRedirect,
+  markPendingRedirect,
+} from './authController.ts';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const auth = getAuth(app);
@@ -10,8 +17,11 @@ export const googleAuthProvider = new GoogleAuthProvider();
 export const signInWithGoogle = (options?: { forceRedirect?: boolean }): Promise<AuthActionResult> =>
   authController.signInWithGoogle(auth, googleAuthProvider, options);
 
-export const consumeRedirectSignIn = () => authController.consumeRedirectResult(auth);
+export const consumeRedirectSignIn = (): Promise<RedirectResult> =>
+  authController.consumeRedirectResult(auth);
 export const logOut = () => authController.signOutSafe(auth);
+
+export { clearPendingRedirect, hasPendingRedirect, markPendingRedirect };
 
 export async function getAuthToken(forceRefresh = false): Promise<string> {
   await auth.authStateReady();

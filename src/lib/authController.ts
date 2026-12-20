@@ -27,6 +27,53 @@ export interface AuthActionResult {
   errorMessage?: string;
 }
 
+/**
+ * Definitive result of consuming a pending redirect sign-in.
+ * `completed` is true only when getRedirectResult returned a credential or an error.
+ * When it is false with no error, the redirect handshake produced no usable result
+ * (common on mobile Safari with third-party cookies/storage blocked) and the user
+ * would otherwise be left silently on the sign-in screen.
+ */
+export interface RedirectResult {
+  credential: UserCredential | null;
+  error: string | null;
+  completed: boolean;
+}
+
+const PENDING_REDIRECT_KEY = '__incident_pending_redirect';
+
+/**
+ * Records that a redirect sign-in was started. Persisted in sessionStorage so it
+ * survives the redirect navigation back to the app on the same tab, letting us
+ * distinguish "returning from Google" from a cold page load.
+ */
+export function markPendingRedirect(): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(PENDING_REDIRECT_KEY, '1');
+  } catch {
+    // Storage unavailable (e.g. Safari private mode); redirect state cannot survive.
+  }
+}
+
+export function hasPendingRedirect(): boolean {
+  if (typeof sessionStorage === 'undefined') return false;
+  try {
+    return sessionStorage.getItem(PENDING_REDIRECT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function clearPendingRedirect(): void {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(PENDING_REDIRECT_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 function isMobileOrEmbeddedBrowser(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
@@ -35,11 +82,8 @@ function isMobileOrEmbeddedBrowser(): boolean {
 
 // Check if we're in an environment where popups are likely blocked
 function isLikelyPopupBlocked(): boolean {
-  // In many corporate/enterprise environments, popups are blocked
-  // We detect this by checking if the user agent indicates a controlled environment
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
-  // Common patterns for blocked environments
   const blockedPatterns = [
     'PhantomJS',
     'HeadlessChrome',
@@ -135,21 +179,23 @@ class AuthController {
     return this.persistencePromise;
   }
 
-  async consumeRedirectResult(auth: Auth): Promise<{
-    credential: UserCredential | null;
-    error: string | null;
-  }> {
+  async consumeRedirectResult(auth: Auth): Promise<RedirectResult> {
     if (this.redirectConsumed) {
-      return { credential: null, error: null };
+      return { credential: null, error: null, completed: false };
     }
     this.redirectConsumed = true;
     await this.ensurePersistence(auth);
     try {
       const credential = await getRedirectResult(auth);
-      return { credential, error: null };
+      // A non-null credential means the redirect handshake completed successfully.
+      if (credential) {
+        clearPendingRedirect();
+      }
+      return { credential, error: null, completed: credential !== null };
     } catch (err) {
       const mapped = mapFirebaseAuthError(err);
-      return { credential: null, error: mapped.message };
+      clearPendingRedirect();
+      return { credential: null, error: mapped.message, completed: true };
     }
   }
 
@@ -175,10 +221,15 @@ class AuthController {
 
       const useRedirect = options?.forceRedirect || isMobileOrEmbeddedBrowser();
       if (useRedirect) {
+        // Record that we are starting a redirect so a returning page load can detect
+        // a silent (null, no-error) getRedirectResult outcome instead of stranding
+        // the user on the sign-in screen.
+        markPendingRedirect();
         try {
           await signInWithRedirect(auth, provider);
           return { ok: true, redirected: true };
         } catch (err) {
+          clearPendingRedirect();
           const mapped = mapFirebaseAuthError(err);
           return {
             ok: false,
@@ -222,8 +273,11 @@ class AuthController {
     // Invalidate any pending sign-in promise so stale completions don't flip state back
     this.activeAttemptId += 1;
     this.inFlightSignIn = null;
+    clearPendingRedirect();
     await signOut(auth);
   }
 }
+
+export { AuthController };
 
 export const authController = new AuthController();
