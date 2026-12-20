@@ -43,6 +43,19 @@ export interface RedirectResult {
 const PENDING_REDIRECT_KEY = '__incident_pending_redirect';
 
 /**
+ * Safe diagnostic logger for auth lifecycle events. Never logs tokens, IDs, or
+ * credentials — only event names and coarse outcomes.
+ */
+function logAuthEvent(event: string, detail?: string): void {
+  try {
+    const msg = detail ? `[incident-auth] ${event}: ${detail}` : `[incident-auth] ${event}`;
+    console.log(msg);
+  } catch {
+    // Logging must never break auth.
+  }
+}
+
+/**
  * Records that a redirect sign-in was started. Persisted in sessionStorage so it
  * survives the redirect navigation back to the app on the same tab, letting us
  * distinguish "returning from Google" from a cold page load.
@@ -51,6 +64,7 @@ export function markPendingRedirect(): void {
   if (typeof sessionStorage === 'undefined') return;
   try {
     sessionStorage.setItem(PENDING_REDIRECT_KEY, '1');
+    logAuthEvent('redirect_initiated');
   } catch {
     // Storage unavailable (e.g. Safari private mode); redirect state cannot survive.
   }
@@ -220,17 +234,21 @@ class AuthController {
     if (lastErr) {
       const mapped = mapFirebaseAuthError(lastErr);
       clearPendingRedirect();
+      logAuthEvent('redirect_error', mapped.code);
       return { credential: null, error: mapped.message, completed: true };
     }
 
     // A non-null credential means the redirect handshake completed successfully.
     if (credential) {
       clearPendingRedirect();
+      logAuthEvent('redirect_completed');
+      return { credential, error: null, completed: true };
     }
 
     // If persistence failed and we got no usable result, surface a clear error
     // instead of silently stranding the user on the sign-in screen.
     if (!credential && this.persistenceFailed) {
+      logAuthEvent('redirect_persistence_failed');
       return {
         credential: null,
         error:
@@ -239,6 +257,7 @@ class AuthController {
       };
     }
 
+    logAuthEvent('redirect_null_result');
     return { credential, error: null, completed: credential !== null };
   }
 

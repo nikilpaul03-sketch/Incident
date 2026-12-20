@@ -8,6 +8,15 @@ import {
   logOut,
   signInWithGoogle,
 } from '../lib/firebase.ts';
+
+function logAuthEvent(event: string, detail?: string): void {
+  try {
+    const msg = detail ? `[incident-auth] ${event}: ${detail}` : `[incident-auth] ${event}`;
+    console.log(msg);
+  } catch {
+    // Logging must never break auth.
+  }
+}
 import type { AuthFlowState } from '../lib/authController.ts';
 import { api, type WorkspaceProfile } from '../lib/api.ts';
 
@@ -73,6 +82,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       redirectConsumedRef.current = true;
 
       redirectResolvingRef.current = true;
+      logAuthEvent('redirect_consumption_start');
       try {
         const res = await consumeRedirectSignIn();
         if (!mountedRef.current) return;
@@ -81,6 +91,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // hydrate the session; do not treat a null redirect result as a failure.
         if (auth.currentUser) {
           redirectResolvingRef.current = false;
+          logAuthEvent('current_user_restored');
           return;
         }
 
@@ -88,6 +99,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setAuthError(res.error);
           setAuthState('error');
           redirectResolvingRef.current = false;
+          logAuthEvent('redirect_consumption_error', res.error);
           return;
         }
 
@@ -99,11 +111,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           );
           setAuthState('error');
           redirectResolvingRef.current = false;
+          logAuthEvent('redirect_null_result');
           return;
         }
+
+        logAuthEvent('redirect_consumption_complete');
       } catch {
         if (!mountedRef.current) return;
         redirectResolvingRef.current = false;
+        logAuthEvent('redirect_consumption_exception');
       }
       redirectResolvingRef.current = false;
     })();
@@ -239,6 +255,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthState('logging_out');
     setAuthError(null);
     setPopupBlocked(false);
+    logAuthEvent('signout_started');
     try {
       await logOut();
     } finally {
