@@ -36,6 +36,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const mountedRef = useRef(true);
   const redirectResolvingRef = useRef(false);
+  const redirectConsumedRef = useRef(false);
 
   const loadWorkspaceProfile = useCallback(async () => {
     try {
@@ -60,10 +61,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     mountedRef.current = true;
-
-    // Track whether the redirect-result consumer has run, so it never executes
-    // more than once even if the effect re-runs.
-    const redirectConsumedRef = useRef(false);
 
     // Handle redirect sign-in results on mobile or popup-blocked fallbacks.
     // onAuthStateChanged is the source of truth for the signed-in user, but
