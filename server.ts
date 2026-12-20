@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
@@ -271,6 +272,58 @@ async function startServer() {
   });
 
   app.use(express.json({ limit: '2mb' }));
+
+  // Transparent reverse proxy for Firebase Auth redirect handler.
+  // Non-Firebase hosting (Render) must proxy /__/auth/* so Firebase's OAuth
+  // callback can complete the redirect sign-in handshake on the application
+  // origin instead of a 302 to firebaseapp.com. This is not a redirect; the
+  // server forwards the request and streams the response back.
+  const FIREBASE_AUTH_PROXY_TARGET = process.env.FIREBASE_AUTH_PROXY_TARGET ||
+    'https://complete-student-r4cnq.firebaseapp.com';
+
+  function logServerAuthEvent(event: string, detail?: string): void {
+    try {
+      const msg = detail ? `[incident-auth-server] ${event}: ${detail}` : `[incident-auth-server] ${event}`;
+      console.log(msg);
+    } catch {
+      // Logging must never break the server.
+    }
+  }
+
+  app.use((req, res, next) => {
+    if (!req.path.startsWith('/__/auth/')) {
+      return next();
+    }
+
+    const target = new URL(FIREBASE_AUTH_PROXY_TARGET);
+    target.pathname = req.path;
+    const qs = req.originalUrl.split('?')[1];
+    if (qs) {
+      target.search = qs;
+    }
+
+    logServerAuthEvent('firebase_auth_proxy', target.pathname + (target.search ? '?' + target.search : ''));
+
+    const proxyReq = https.request(target.toString(), {
+      method: req.method,
+      headers: {
+        ...req.headers,
+        host: target.host,
+      },
+    }, (proxyRes) => {
+      res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers as http.OutgoingHttpHeaders);
+      proxyRes.pipe(res);
+    });
+
+    proxyReq.on('error', (err) => {
+      logServerAuthEvent('firebase_auth_proxy_error', err.message);
+      if (!res.headersSent) {
+        res.status(502).json({ error: 'Authentication service unavailable.' });
+      }
+    });
+
+    req.pipe(proxyReq);
+  });
 
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,

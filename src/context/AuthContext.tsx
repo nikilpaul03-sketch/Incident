@@ -103,15 +103,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
 
-        // Returned from Google but getRedirectResult produced no usable result:
-        // redirect was attempted (we marked it) but handshake failed silently.
-        if (hasPendingRedirect() && !res.completed) {
-          setAuthError(
-            'Google Sign-In did not complete. This can happen when third-party cookies are blocked. Allow cookies or try Redirect Sign-In again.',
-          );
-          setAuthState('error');
+        // A null result with no error is NOT automatically proof of cookie
+        // failure. consumeRedirectResult already surfaces an error when
+        // persistence actually failed, so reaching here means persistence is
+        // fine and the redirect handshake simply didn't produce a credential.
+        // With the /__/auth/* proxy in place, the handshake should complete via
+        // Firebase's handler. Don't mislead the user with a cookie error;
+        // leave them on the sign-in screen so they can retry redirect sign-in.
+        if (!res.completed) {
+          logAuthEvent('redirect_null_result_no_persistence_failure');
           redirectResolvingRef.current = false;
-          logAuthEvent('redirect_null_result');
           return;
         }
 
